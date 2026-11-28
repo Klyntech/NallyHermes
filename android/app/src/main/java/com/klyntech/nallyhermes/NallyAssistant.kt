@@ -3,6 +3,8 @@ package com.klyntech.nallyhermes
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Rect
+import android.graphics.Region
 import android.os.Bundle
 import android.provider.Settings
 import android.service.voice.VoiceInteractionService
@@ -11,12 +13,18 @@ import android.service.voice.VoiceInteractionSessionService
 import android.speech.RecognitionService
 import android.speech.SpeechRecognizer
 import android.util.Log
+import android.view.Gravity
+import android.view.View
+import android.view.WindowManager
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.unit.IntRect
+import com.klyntech.nallyhermes.ui.AssistantOverlay
+import com.klyntech.nallyhermes.ui.VoiceCallManager
+import com.klyntech.nallyhermes.ui.theme.NallyHermesTheme
 
 /**
- * Registers Nally as a selectable "Digital assistant app". When the user picks it, the power-button
- * long-press / corner-swipe gesture (and the wake word, via [showFromWake]) opens Nally straight into a
- * call. Android reserves indicator-free always-on hotword detection for the system assistant, so this
- * is the closest third-party equivalent: no microphone is open while idle.
+ * Registers Nally as a selectable Digital assistant app. The assistant gesture is rendered in the
+ * system assistant window, so it stays over the current app instead of redirecting to MainActivity.
  */
 object NallyAssistant {
     private const val TAG = "NallyAssistant"
@@ -73,26 +81,64 @@ class NallyVoiceInteractionSessionService : VoiceInteractionSessionService() {
     override fun onNewSession(args: Bundle?): VoiceInteractionSession = NallyVoiceInteractionSession(this)
 }
 
-/** Opens the app on the Voice tab and starts listening immediately, then hides the empty session. */
+/** A movable orb and bottom message panel rendered inside Android's trusted assistant window. */
 class NallyVoiceInteractionSession(context: Context) : VoiceInteractionSession(context) {
+    private var touchableRects: List<Rect> = emptyList()
+
+    override fun onCreate() {
+        super.onCreate()
+        getWindow().window?.apply {
+            setDimAmount(0f)
+            clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            setBackgroundDrawableResource(android.R.color.transparent)
+            setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+            attributes = attributes.apply {
+                gravity = Gravity.TOP or Gravity.START
+                width = WindowManager.LayoutParams.MATCH_PARENT
+                height = WindowManager.LayoutParams.MATCH_PARENT
+            }
+        }
+    }
+
+    override fun onCreateContentView(): View {
+        return ComposeView(context).apply {
+            setContent {
+                NallyHermesTheme {
+                    AssistantOverlay(
+                        api = MobileApi(context),
+                        onTouchBoundsChanged = ::updateTouchableRects,
+                        onDismiss = { hide() }
+                    )
+                }
+            }
+        }
+    }
+
     override fun onShow(args: Bundle?, showFlags: Int) {
         super.onShow(args, showFlags)
-        val intent = Intent(context, MainActivity::class.java).apply {
-            action = WakeWordService.ACTION_OPEN_VOICE
-            putExtra(WakeWordService.EXTRA_OPEN_VOICE, true)
-            putExtra(WakeWordService.EXTRA_AUTO_START, true)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        VoiceCallManager.start(MobileApi(context), context)
+    }
+
+    override fun onComputeInsets(outInsets: Insets) {
+        super.onComputeInsets(outInsets)
+        if (touchableRects.isEmpty()) {
+            outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_FRAME
+            return
         }
-        try {
-            startAssistantActivity(intent)
-        } catch (error: Exception) {
-            Log.w("NallyAssistant", "startAssistantActivity failed", error)
+        outInsets.touchableRegion.setEmpty()
+        touchableRects.forEach { rect ->
+            outInsets.touchableRegion.op(rect, Region.Op.UNION)
         }
-        hide()
+        outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_REGION
+    }
+
+    private fun updateTouchableRects(rects: List<IntRect>) {
+        touchableRects = rects.map { Rect(it.left, it.top, it.right, it.bottom) }
+        getWindow().window?.decorView?.requestLayout()
     }
 }
 
-/** The assistant metadata requires a recognition service. Nally does not offer dictation, so this only errors. */
+/** The assistant metadata requires a recognition service. Nally does not offer dictation. */
 class NallyRecognitionService : RecognitionService() {
     override fun onStartListening(recognizerIntent: Intent?, listener: Callback?) {
         try { listener?.error(SpeechRecognizer.ERROR_CLIENT) } catch (_: Exception) { }
