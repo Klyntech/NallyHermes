@@ -9,6 +9,7 @@
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
+    <!-- Required so launch_app can resolve other packages on Android 11+ -->
     <queries>
         <intent>
             <action android:name="android.intent.action.VIEW" />
@@ -16,6 +17,10 @@
         </intent>
         <intent>
             <action android:name="android.speech.RecognitionService" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
         </intent>
     </queries>
 
@@ -141,7 +146,16 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/nally_widget_conversation_info" />
         </receiver>
+        <!-- Device-control layer. Not exported; only the NallyHermes process may bind. -->
+        <service
+            android:name=".companion.NallyMobileCompanionService"
+            android:exported="false" />
+
         <!-- Legacy provider name for existing placements -->
+        <!-- Device-control layer. Not exported; only the NallyHermes process may bind. -->
+        <service
+            android:name=".companion.NallyMobileCompanionService"
+        android:exported="false" />
         <receiver
             android:name=".NallyWidgetProvider"
             android:exported="true"
