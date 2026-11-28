@@ -13,6 +13,7 @@ android {
         versionCode = 34
         versionName = "3.1.0-alpha.4"
         buildConfigField("String", "API_BASE_URL", "\"https://nally.onrender.com\"")
+        buildConfigField("String", "UPDATE_MANIFEST_URL", "\"https://raw.githubusercontent.com/Klyntech/NallyHermes/android-native-app/update.json\"")
     }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions {

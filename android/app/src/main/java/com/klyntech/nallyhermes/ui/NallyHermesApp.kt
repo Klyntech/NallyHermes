@@ -1987,6 +1987,7 @@ private fun SettingsScreen(
     var appearanceLabel by remember { mutableStateOf("System") }
     var voiceLabel by remember { mutableStateOf("Default") }
     var wakeWordEnabled by remember { mutableStateOf(false) }
+    var showAppUpdates by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val scroll = rememberScrollState()
     val context = LocalContext.current
@@ -2062,6 +2063,20 @@ private fun SettingsScreen(
             SettingsDivider()
             SettingsNavRow(LucideR.drawable.lucide_ic_sparkles, "Skills", "Agent capabilities") {
                 feedback = "Skills catalog will list enabled tools and workflows."
+            }
+        }
+        if (showAppUpdates) {
+            Spacer(Modifier.height(10.dp))
+            AppUpdatePanel()
+        }
+        if (!showAppUpdates) {
+            Spacer(Modifier.height(10.dp))
+            SettingsNavRow(
+                LucideR.drawable.lucide_ic_download,
+                "App Updates",
+                "Check for the latest NallyHermes build"
+            ) {
+                showAppUpdates = true
             }
         }
 
