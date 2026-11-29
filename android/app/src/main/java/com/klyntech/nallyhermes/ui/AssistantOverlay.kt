@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -41,13 +40,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInParent
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.IntOffset
@@ -73,13 +70,13 @@ internal fun AssistantOverlay(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
     var expanded by remember { mutableStateOf(false) }
     var draft by remember { mutableStateOf("") }
     var sentNotice by remember { mutableStateOf<String?>(null) }
     var orbX by remember { mutableFloatStateOf(Float.NaN) }
     var orbY by remember { mutableFloatStateOf(Float.NaN) }
     var containerSize by remember { mutableStateOf(IntSize.Zero) }
+    var panelRect by remember { mutableStateOf<IntRect?>(null) }
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     val orbSizePx = with(density) { 120.dp.toPx() }
@@ -112,7 +109,13 @@ internal fun AssistantOverlay(
                     .background(OverlayBackground)
                     .border(1.dp, OverlayBorder, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
                     .navigationBarsPadding()
+                    .onGloballyPositioned { coordinates ->
+                        val bounds = coordinates.boundsInParent()
+                        panelRect = IntRect(bounds.left.toInt(), bounds.top.toInt(), bounds.right.toInt(), bounds.bottom.toInt())
+                    }
                     .padding(start = 18.dp, end = 18.dp, top = 14.dp),
+                // Report the panel's real bounds so the underlying app remains touchable elsewhere.
+                // This also stays correct when the keyboard resizes the assistant window.
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Box(
@@ -220,26 +223,32 @@ internal fun AssistantOverlay(
                 .onGloballyPositioned { coordinates ->
                     val orb = coordinates.boundsInParent()
                     val orbRect = IntRect(orb.left.toInt(), orb.top.toInt(), orb.right.toInt(), orb.bottom.toInt())
-                    val panelRect = IntRect(0, (containerSize.height * 0.62f).toInt(), containerSize.width, containerSize.height)
-                    onTouchBoundsChanged(if (expanded) listOf(orbRect, panelRect) else listOf(orbRect))
+                    onTouchBoundsChanged(if (expanded) listOfNotNull(orbRect, panelRect) else listOf(orbRect))
                 }
-                .pointerInput(containerSize) {
+                .pointerInput(containerSize, orbSizePx) {
                     detectDragGestures(
                         onDragEnd = {
+                            // Keep the orb reachable without covering the whole app after a drag.
                             val x = currentX.coerceIn(edgeMarginPx, maxX)
                             orbX = if (x < containerSize.width / 2f) edgeMarginPx else maxX
                             orbY = currentY.coerceIn(edgeMarginPx, maxY)
                         },
+                        onDragCancel = {
+                            orbX = currentX
+                            orbY = currentY
+                        },
                         onDrag = { change, dragAmount ->
                             change.consume()
-                            orbX = (if (orbX.isNaN()) currentX else orbX) + dragAmount.x
-                            orbY = (if (orbY.isNaN()) currentY else orbY) + dragAmount.y
+                            orbX = ((if (orbX.isNaN()) currentX else orbX) + dragAmount.x)
+                                .coerceIn(edgeMarginPx, maxX)
+                            orbY = ((if (orbY.isNaN()) currentY else orbY) + dragAmount.y)
+                                .coerceIn(edgeMarginPx, maxY)
                         }
                     )
                 }
                 .clickable { expanded = !expanded }
         ) {
-            AssistantOrb(state, level)
+            VoiceOrb(state, level, Modifier.size(120.dp))
         }
     }
 }
@@ -251,33 +260,4 @@ private fun assistantStatus(state: VoiceUiState): String = when (state) {
     VoiceUiState.Reconnecting -> "Reconnecting…"
     VoiceUiState.Denied -> "Microphone access needed"
     else -> "Listening"
-}
-
-@Composable
-private fun AssistantOrb(state: VoiceUiState, level: Float) {
-    val (tint, deep) = when (state) {
-        VoiceUiState.Listening, VoiceUiState.Interrupted -> Color(0xFF8FB8D8) to Color(0xFF0E2236)
-        VoiceUiState.Thinking, VoiceUiState.Tool -> Color(0xFFA9A4C9) to Color(0xFF1A1630)
-        VoiceUiState.Speaking -> Color(0xFFE8B98A) to Color(0xFF2A1A0C)
-        VoiceUiState.Connecting -> Color(0xFF7A8596) to Color(0xFF14171C)
-        VoiceUiState.Reconnecting -> Color(0xFF5C6470) to Color(0xFF131519)
-        VoiceUiState.Denied, VoiceUiState.Ended -> Color(0xFF3A4048) to Color(0xFF101216)
-        VoiceUiState.Ready -> Color(0xFF6B7585) to Color(0xFF14171C)
-    }
-    val glow = tint.copy(alpha = (0.72f + level.coerceIn(0f, 1f) * 0.25f).coerceAtMost(0.97f))
-    Box(Modifier.size(120.dp), contentAlignment = Alignment.Center) {
-        Box(
-            Modifier
-                .size(120.dp)
-                .clip(CircleShape)
-                .background(Brush.radialGradient(listOf(glow, deep.copy(alpha = 0.92f), Color.Transparent)))
-                .border(1.dp, tint.copy(alpha = 0.42f), CircleShape)
-        )
-        Box(
-            Modifier
-                .size(86.dp)
-                .clip(CircleShape)
-                .background(Brush.radialGradient(listOf(tint.copy(alpha = 0.88f), deep)))
-        )
-    }
 }

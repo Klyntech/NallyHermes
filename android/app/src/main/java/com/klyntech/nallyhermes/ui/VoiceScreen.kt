@@ -155,7 +155,7 @@ internal fun VoiceScreen(
 
                 // Keep a single orb surface alive: the start gate replaces the in-call orb.
                 if (!gateVisible) {
-                    GlVoiceOrb(
+                    VoiceOrb(
                         state = state,
                         level = audioLevel,
                         modifier = Modifier.size(if (keyboardOn) 128.dp else 240.dp)
@@ -288,7 +288,7 @@ internal fun VoiceScreen(
                 verticalArrangement = Arrangement.Bottom,
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                GlVoiceOrb(VoiceUiState.Ready, level = 0f, modifier = Modifier.size(172.dp))
+                VoiceOrb(VoiceUiState.Ready, level = 0f, modifier = Modifier.size(172.dp))
                 Spacer(Modifier.height(28.dp))
                 Text(
                     if (state == VoiceUiState.Denied) "Microphone access needed" else "Talk, don't type",
@@ -347,7 +347,7 @@ internal fun VoiceScreen(
 }
 
 @Composable
-private fun GlVoiceOrb(state: VoiceUiState, level: Float, modifier: Modifier = Modifier) {
+internal fun VoiceOrb(state: VoiceUiState, level: Float, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current
     var rendererReady by remember { mutableStateOf(false) }
