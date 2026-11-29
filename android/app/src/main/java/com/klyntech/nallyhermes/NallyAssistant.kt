@@ -16,6 +16,13 @@ import android.util.Log
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.savedstate.SavedStateRegistry
+import androidx.savedstate.SavedStateRegistryController
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.unit.IntRect
 import com.klyntech.nallyhermes.ui.AssistantOverlay
@@ -82,11 +89,22 @@ class NallyVoiceInteractionSessionService : VoiceInteractionSessionService() {
 }
 
 /** A movable orb and bottom message panel rendered inside Android's trusted assistant window. */
-class NallyVoiceInteractionSession(context: Context) : VoiceInteractionSession(context) {
+class NallyVoiceInteractionSession(context: Context) :
+    VoiceInteractionSession(context),
+    LifecycleOwner,
+    androidx.savedstate.SavedStateRegistryOwner {
     private var touchableRects: List<Rect> = emptyList()
+    private val lifecycleRegistry = LifecycleRegistry(this)
+    private val savedStateController = SavedStateRegistryController.create(this)
+
+    override val lifecycle: Lifecycle get() = lifecycleRegistry
+    override val savedStateRegistry: SavedStateRegistry get() = savedStateController.savedStateRegistry
 
     override fun onCreate() {
         super.onCreate()
+        savedStateController.performAttach()
+        savedStateController.performRestore(null)
+        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
         getWindow().window?.apply {
             setDimAmount(0f)
             clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
@@ -102,6 +120,8 @@ class NallyVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
 
     override fun onCreateContentView(): View {
         return ComposeView(context).apply {
+            setViewTreeLifecycleOwner(this@NallyVoiceInteractionSession)
+            setViewTreeSavedStateRegistryOwner(this@NallyVoiceInteractionSession)
             setContent {
                 NallyHermesTheme {
                     AssistantOverlay(
@@ -116,7 +136,24 @@ class NallyVoiceInteractionSession(context: Context) : VoiceInteractionSession(c
 
     override fun onShow(args: Bundle?, showFlags: Int) {
         super.onShow(args, showFlags)
-        VoiceCallManager.start(MobileApi(context), context)
+        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
+        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        runCatching { VoiceCallManager.start(MobileApi(context), context) }
+            .onFailure { error ->
+                Log.e(TAG, "Could not start assistant call", error)
+                hide()
+            }
+    }
+
+    override fun onHide() {
+        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+        super.onHide()
+    }
+
+    override fun onDestroy() {
+        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
+        super.onDestroy()
     }
 
     override fun onComputeInsets(outInsets: Insets) {
