@@ -340,7 +340,26 @@ class OrbSurfaceView(context: Context) : GLSurfaceView(context) {
                     float z = sqrt(max(R * R - dot(p, p), 0.0));
                     vec3 n = normalize(vec3(p, z));
                     float t = uTime * uSpeed;
-                    vec3 q = n * 1.8 + vec3(t * 0.25, -t * 0.18, t * 0.12);
+                    // Rotate the surface coordinates around the sphere while keeping the
+                    // lighting fixed. This makes the texture roll across a real 3D form
+                    // instead of looking like a flat image sliding behind the orb.
+                    float angle = t * 0.72;
+                    float c = cos(angle);
+                    float s = sin(angle);
+                    vec3 rotated = vec3(
+                        c * n.x + s * n.z,
+                        n.y,
+                        -s * n.x + c * n.z
+                    );
+                    float tilt = sin(t * 0.19) * 0.08;
+                    float ct = cos(tilt);
+                    float st = sin(tilt);
+                    rotated = vec3(
+                        rotated.x,
+                        ct * rotated.y - st * rotated.z,
+                        st * rotated.y + ct * rotated.z
+                    );
+                    vec3 q = rotated * 1.8 + vec3(t * 0.12, -t * 0.08, t * 0.06);
                     float f1 = fbm(q);
                     float f2 = fbm(q * 2.3 + vec3(-t * 0.5, t * 0.3, 0.0));
                     float swirl = smoothstep(0.35, 0.75, f1 + (f2 - 0.5) * 0.4 * (0.4 + uLevel * uEnergy));
