@@ -5,4 +5,5 @@
     <string name="widget_voice_description">Voice card — talk, chat, or open settings</string>
     <string name="widget_pad_description">Control pad — Talk or Chat</string>
     <string name="widget_status_description">Status strip — wake state and talk</string>
+    <string name="widget_conversation_description">Latest Nally conversation with Talk, Chat, and Refresh</string>
 </resources>

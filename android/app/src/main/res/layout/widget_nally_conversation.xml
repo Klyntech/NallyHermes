@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_background"
+    android:orientation="vertical"
+    android:padding="14dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="Nally"
+            android:textColor="#ECEBE6"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/widget_sync_status"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/widget_chip"
+            android:contentDescription="Conversation sync status"
+            android:paddingHorizontal="9dp"
+            android:paddingVertical="4dp"
+            android:text="Ready"
+            android:textColor="#A7AAA3"
+            android:textSize="11sp" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/widget_latest_label"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:text="Latest with Nally"
+        android:textColor="#8A8F98"
+        android:textSize="11sp" />
+
+    <TextView
+        android:id="@+id/widget_latest_message"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="3dp"
+        android:layout_weight="1"
+        android:ellipsize="end"
+        android:gravity="top"
+        android:maxLines="3"
+        android:text="Open Nally to start a conversation."
+        android:textColor="#ECEBE6"
+        android:textSize="14sp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/widget_voice_btn"
+            android:layout_width="0dp"
+            android:layout_height="38dp"
+            android:layout_weight="1"
+            android:background="@drawable/widget_mic_circle"
+            android:contentDescription="Start a voice conversation with Nally"
+            android:gravity="center"
+            android:text="Talk"
+            android:textColor="#0D0E10"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/widget_chat_btn"
+            android:layout_width="0dp"
+            android:layout_height="38dp"
+            android:layout_marginStart="7dp"
+            android:layout_weight="1"
+            android:background="@drawable/widget_tile"
+            android:contentDescription="Open Nally chat"
+            android:gravity="center"
+            android:text="Chat"
+            android:textColor="#ECEBE6"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/widget_refresh_btn"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:layout_marginStart="7dp"
+            android:background="@drawable/widget_tile"
+            android:contentDescription="Refresh Nally conversation"
+            android:gravity="center"
+            android:text="↻"
+            android:textColor="#ECEBE6"
+            android:textSize="20sp" />
+    </LinearLayout>
+</LinearLayout>

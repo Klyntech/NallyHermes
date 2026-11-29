@@ -51,14 +51,15 @@
         <ImageView android:layout_width="3dp" android:layout_height="12dp" android:layout_marginHorizontal="2dp" android:src="@drawable/widget_bar_dim" />
     </LinearLayout>
 
-    <TextView
-        android:id="@+id/widget_voice_btn"
-        android:layout_width="56dp"
-        android:layout_height="56dp"
-        android:layout_gravity="center_horizontal"
-        android:layout_marginTop="10dp"
-        android:background="@drawable/widget_mic_circle"
-        android:gravity="center"
+        <TextView
+            android:id="@+id/widget_voice_btn"
+            android:layout_width="56dp"
+            android:layout_height="56dp"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginTop="10dp"
+            android:background="@drawable/widget_mic_circle"
+            android:contentDescription="Start a voice conversation with Nally"
+            android:gravity="center"
         android:text="🎙"
         android:textSize="22sp" />
 
@@ -80,9 +81,10 @@
         <TextView
             android:id="@+id/widget_chat_btn"
             android:layout_width="0dp"
-            android:layout_height="32dp"
+            android:layout_height="48dp"
             android:layout_weight="1"
             android:background="@drawable/widget_tile"
+            android:contentDescription="Open Nally chat"
             android:gravity="center"
             android:text="Chat"
             android:textColor="#ECEBE6"
@@ -95,9 +97,10 @@
         <TextView
             android:id="@+id/widget_settings_btn"
             android:layout_width="0dp"
-            android:layout_height="32dp"
+            android:layout_height="48dp"
             android:layout_weight="1"
             android:background="@drawable/widget_tile"
+            android:contentDescription="Open Nally settings"
             android:gravity="center"
             android:text="Settings"
             android:textColor="#ECEBE6"

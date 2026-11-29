@@ -3,9 +3,14 @@ package com.klyntech.nallyhermes
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.widget.RemoteViews
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /** Shared click targets and status for all Nally home-screen widgets. */
 internal object NallyWidgetClicks {
@@ -35,7 +40,7 @@ internal object NallyWidgetClicks {
         if (WakeWordPrefs.isEnabled(context)) "Wake on" else "Wake off"
 }
 
-/** A — Now Playing voice card (3×3). */
+/** A — Voice card with Talk, Chat, and Settings actions. */
 open class NallyWidgetVoiceProvider : AppWidgetProvider() {
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
         for (id in appWidgetIds) {
@@ -50,7 +55,7 @@ open class NallyWidgetVoiceProvider : AppWidgetProvider() {
     }
 }
 
-/** B — Glass control pad (2×2). */
+/** B — Compact Talk/Chat control pad. */
 class NallyWidgetPadProvider : AppWidgetProvider() {
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
         for (id in appWidgetIds) {
@@ -63,7 +68,7 @@ class NallyWidgetPadProvider : AppWidgetProvider() {
     }
 }
 
-/** C — Status instrument strip (3×1). */
+/** C — Status strip showing wake state and a Talk action. */
 class NallyWidgetStatusProvider : AppWidgetProvider() {
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
         for (id in appWidgetIds) {
@@ -74,6 +79,94 @@ class NallyWidgetStatusProvider : AppWidgetProvider() {
             views.setOnClickPendingIntent(R.id.widget_voice_btn, NallyWidgetClicks.openVoice(context, 90 + id))
             appWidgetManager.updateAppWidget(id, views)
         }
+    }
+}
+
+/** D — Conversation card with the latest synchronized Nally response. */
+class NallyWidgetConversationProvider : AppWidgetProvider() {
+    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        updateWidgets(context, appWidgetManager, appWidgetIds, fetch = true)
+    }
+
+    override fun onReceive(context: Context, intent: Intent) {
+        super.onReceive(context, intent)
+        if (intent.action != ACTION_REFRESH) return
+        val manager = AppWidgetManager.getInstance(context)
+        val ids = manager.getAppWidgetIds(ComponentName(context, NallyWidgetConversationProvider::class.java))
+        updateWidgets(context, manager, ids, fetch = true)
+    }
+
+    private fun updateWidgets(
+        context: Context,
+        manager: AppWidgetManager,
+        ids: IntArray,
+        fetch: Boolean
+    ) {
+        if (ids.isEmpty()) return
+        ids.forEach { id ->
+            val views = baseViews(context, id)
+            if (fetch) views.setTextViewText(R.id.widget_sync_status, "Syncing…")
+            manager.updateAppWidget(id, views)
+        }
+
+        if (!fetch) return
+        val pending = goAsync()
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            try {
+                val api = MobileApi(context.applicationContext)
+                if (!api.isPaired) {
+                    updateText(context, ids, "Pair Nally in the app to sync messages.", "Not paired")
+                } else {
+                    val snapshot = api.fetchMessages(0L)
+                    val messages = snapshot.messages.filter {
+                        it.role.equals("user", true) || it.role.equals("assistant", true)
+                    }
+                    val latest = messages.lastOrNull()
+                    val label = if (latest?.role.equals("assistant", true)) "Latest from Nally" else "Latest message"
+                    updateText(context, ids, latest?.text?.compactForWidget() ?: "Open Nally to start a conversation.", label)
+                }
+            } catch (_: Exception) {
+                updateText(context, ids, "Tap Refresh to try again.", "Sync unavailable")
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+
+    private fun baseViews(context: Context, id: Int): RemoteViews = RemoteViews(
+        context.packageName,
+        R.layout.widget_nally_conversation
+    ).apply {
+        setOnClickPendingIntent(R.id.widget_root, NallyWidgetClicks.openApp(context, 100 + id))
+        setOnClickPendingIntent(R.id.widget_voice_btn, NallyWidgetClicks.openVoice(context, 110 + id))
+        setOnClickPendingIntent(R.id.widget_chat_btn, NallyWidgetClicks.openApp(context, 120 + id))
+        setOnClickPendingIntent(R.id.widget_refresh_btn, refresh(context, 130 + id))
+    }
+
+    private fun updateText(context: Context, ids: IntArray, message: String, label: String) {
+        val manager = AppWidgetManager.getInstance(context)
+        ids.forEach { id ->
+            val views = baseViews(context, id)
+            views.setTextViewText(R.id.widget_latest_label, label)
+            views.setTextViewText(R.id.widget_latest_message, message)
+            views.setTextViewText(R.id.widget_sync_status, "Synced")
+            manager.updateAppWidget(id, views)
+        }
+    }
+
+    private fun refresh(context: Context, requestCode: Int): PendingIntent = PendingIntent.getBroadcast(
+        context,
+        requestCode,
+        Intent(context, NallyWidgetConversationProvider::class.java).setAction(ACTION_REFRESH),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
+
+    private fun String.compactForWidget(): String = trim().replace(Regex("\\s+"), " ").let {
+        if (it.length <= 220) it else it.take(217).trimEnd() + "…"
+    }
+
+    companion object {
+        const val ACTION_REFRESH = "com.klyntech.nallyhermes.action.REFRESH_CONVERSATION_WIDGET"
     }
 }
 

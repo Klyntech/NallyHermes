@@ -26,9 +26,10 @@
     <TextView
         android:id="@+id/widget_voice_btn"
         android:layout_width="match_parent"
-        android:layout_height="36dp"
+        android:layout_height="48dp"
         android:layout_marginTop="12dp"
         android:background="@drawable/widget_button"
+        android:contentDescription="Start a voice conversation with Nally"
         android:gravity="center"
         android:text="Voice"
         android:textColor="#0D0E10"
