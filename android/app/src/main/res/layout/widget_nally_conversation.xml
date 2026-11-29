@@ -91,16 +91,14 @@
             android:textSize="13sp"
             android:textStyle="bold" />
 
-        <TextView
+        <ImageView
             android:id="@+id/widget_refresh_btn"
             android:layout_width="38dp"
             android:layout_height="38dp"
             android:layout_marginStart="7dp"
             android:background="@drawable/widget_tile"
             android:contentDescription="Refresh Nally conversation"
-            android:gravity="center"
-            android:text="↻"
-            android:textColor="#ECEBE6"
-            android:textSize="20sp" />
+            android:padding="9dp"
+            android:tint="#ECEBE6" />
     </LinearLayout>
 </LinearLayout>

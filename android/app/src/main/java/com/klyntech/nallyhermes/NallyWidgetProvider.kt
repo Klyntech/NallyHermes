@@ -7,6 +7,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.widget.RemoteViews
+import com.composables.icons.lucide.R as LucideR
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -46,6 +47,7 @@ open class NallyWidgetVoiceProvider : AppWidgetProvider() {
         for (id in appWidgetIds) {
             val views = RemoteViews(context.packageName, R.layout.widget_nally_voice)
             views.setTextViewText(R.id.widget_status, NallyWidgetClicks.statusLabel(context))
+            views.setImageViewResource(R.id.widget_voice_btn, LucideR.drawable.lucide_ic_mic)
             views.setOnClickPendingIntent(R.id.widget_root, NallyWidgetClicks.openApp(context, 10 + id))
             views.setOnClickPendingIntent(R.id.widget_voice_btn, NallyWidgetClicks.openVoice(context, 20 + id))
             views.setOnClickPendingIntent(R.id.widget_chat_btn, NallyWidgetClicks.openApp(context, 30 + id))
@@ -60,6 +62,8 @@ class NallyWidgetPadProvider : AppWidgetProvider() {
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
         for (id in appWidgetIds) {
             val views = RemoteViews(context.packageName, R.layout.widget_nally_pad)
+            views.setImageViewResource(R.id.widget_voice_icon, LucideR.drawable.lucide_ic_mic)
+            views.setImageViewResource(R.id.widget_chat_icon, LucideR.drawable.lucide_ic_message_circle)
             views.setOnClickPendingIntent(R.id.widget_root, NallyWidgetClicks.openApp(context, 50 + id))
             views.setOnClickPendingIntent(R.id.widget_voice_btn, NallyWidgetClicks.openVoice(context, 60 + id))
             views.setOnClickPendingIntent(R.id.widget_chat_btn, NallyWidgetClicks.openApp(context, 70 + id))
@@ -137,6 +141,7 @@ class NallyWidgetConversationProvider : AppWidgetProvider() {
         context.packageName,
         R.layout.widget_nally_conversation
     ).apply {
+        setImageViewResource(R.id.widget_refresh_btn, LucideR.drawable.lucide_ic_refresh_cw)
         setOnClickPendingIntent(R.id.widget_root, NallyWidgetClicks.openApp(context, 100 + id))
         setOnClickPendingIntent(R.id.widget_voice_btn, NallyWidgetClicks.openVoice(context, 110 + id))
         setOnClickPendingIntent(R.id.widget_chat_btn, NallyWidgetClicks.openApp(context, 120 + id))

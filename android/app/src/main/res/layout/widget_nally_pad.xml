@@ -33,11 +33,12 @@
             android:orientation="vertical"
             android:padding="10dp">
 
-            <TextView
+            <ImageView
+                android:id="@+id/widget_voice_icon"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="🎙"
-                android:textSize="22sp" />
+                android:contentDescription="Talk"
+                android:tint="#ECEBE6" />
 
             <TextView
                 android:layout_width="wrap_content"
@@ -60,11 +61,12 @@
             android:orientation="vertical"
             android:padding="10dp">
 
-            <TextView
+            <ImageView
+                android:id="@+id/widget_chat_icon"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="💬"
-                android:textSize="22sp" />
+                android:contentDescription="Chat"
+                android:tint="#ECEBE6" />
 
             <TextView
                 android:layout_width="wrap_content"
