@@ -1,5 +1,14 @@
 package com.klyntech.nallyhermes.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -9,21 +18,24 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.Send
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -39,6 +51,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInParent
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -51,6 +64,8 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.klyntech.nallyhermes.MobileApi
+import com.klyntech.nallyhermes.SyncedMessage
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.UUID
 
@@ -59,6 +74,14 @@ private val OverlaySurface = Color(0xF21B1D21)
 private val OverlayBorder = Color(0xFF343943)
 private val OverlayText = Color(0xFFECEBE6)
 private val OverlayHint = Color(0xFF969CA6)
+private val UserBubble = Color(0xFF2D3540)
+private val NallyBubble = Color(0xFF202328)
+
+private data class OverlayMessage(
+    val id: String,
+    val role: String,
+    val text: String
+)
 
 /** Compact assistant UI hosted by VoiceInteractionSession. */
 @Composable
@@ -71,6 +94,8 @@ internal fun AssistantOverlay(
     var expanded by remember { mutableStateOf(false) }
     var draft by remember { mutableStateOf("") }
     var sentNotice by remember { mutableStateOf<String?>(null) }
+    val conversation = remember { androidx.compose.runtime.mutableStateListOf<OverlayMessage>() }
+    val knownServerIds = remember { mutableSetOf<String>() }
     var orbX by remember { mutableFloatStateOf(Float.NaN) }
     var orbY by remember { mutableFloatStateOf(Float.NaN) }
     var containerSize by remember { mutableStateOf(IntSize.Zero) }
@@ -82,6 +107,36 @@ internal fun AssistantOverlay(
     val state = VoiceCallManager.state
     val level = VoiceCallManager.audioLevel
     val muted = VoiceCallManager.muted
+
+    fun appendMessage(message: OverlayMessage) {
+        if (message.text.isBlank() || conversation.any { it.id == message.id }) return
+        conversation.add(message)
+        while (conversation.size > MAX_VISIBLE_MESSAGES) conversation.removeAt(0)
+    }
+
+    fun appendServerMessages(messages: List<SyncedMessage>, showMessages: Boolean = true) {
+        messages.forEach { message ->
+            knownServerIds.add(message.id)
+            if (!showMessages) return@forEach
+            val role = message.role.lowercase()
+            if (role != "user" && role != "assistant") return@forEach
+            // The local user bubble is shown immediately. Do not duplicate it when
+            // the server's synchronized copy arrives on the next poll.
+            if (role == "user" && conversation.any { it.role == "user" && it.text == message.text }) return@forEach
+            appendMessage(OverlayMessage(message.id, role, message.text))
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        runCatching { api.fetchMessages(0L) }
+            .onSuccess { snapshot ->
+                appendServerMessages(snapshot.messages, showMessages = false)
+                snapshot.messages
+                    .filter { it.role.equals("user", true) || it.role.equals("assistant", true) }
+                    .takeLast(MAX_VISIBLE_MESSAGES)
+                    .forEach { message -> appendMessage(OverlayMessage(message.id, message.role.lowercase(), message.text)) }
+            }
+    }
 
     LaunchedEffect(containerSize, orbX, orbY) {
         if (containerSize == IntSize.Zero) return@LaunchedEffect
@@ -98,10 +153,26 @@ internal fun AssistantOverlay(
             .imePadding()
             .onGloballyPositioned { containerSize = it.size }
     ) {
-        if (expanded) {
+        AnimatedVisibility(
+            visible = expanded,
+            enter = fadeIn(tween(180, easing = FastOutSlowInEasing)) +
+                expandVertically(expandFrom = Alignment.Bottom, animationSpec = tween(280, easing = FastOutSlowInEasing)) +
+                scaleIn(
+                    initialScale = 0.94f,
+                    transformOrigin = TransformOrigin(0.5f, 1f),
+                    animationSpec = tween(280, easing = FastOutSlowInEasing)
+                ),
+            exit = fadeOut(tween(130, easing = FastOutSlowInEasing)) +
+                shrinkVertically(shrinkTowards = Alignment.Bottom, animationSpec = tween(220, easing = FastOutSlowInEasing)) +
+                scaleOut(
+                    targetScale = 0.94f,
+                    transformOrigin = TransformOrigin(0.5f, 1f),
+                    animationSpec = tween(220, easing = FastOutSlowInEasing)
+                ),
+            modifier = Modifier.align(Alignment.BottomCenter)
+        ) {
             Column(
                 Modifier
-                    .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp)
                     .navigationBarsPadding()
@@ -137,6 +208,33 @@ internal fun AssistantOverlay(
                         }
                     }
                 }
+
+                if (conversation.isNotEmpty()) {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 230.dp),
+                        verticalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        items(conversation, key = { it.id }) { message ->
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = if (message.role == "user") Arrangement.End else Arrangement.Start
+                            ) {
+                                Text(
+                                    message.text,
+                                    color = OverlayText,
+                                    fontSize = 14.sp,
+                                    lineHeight = 19.sp,
+                                    modifier = Modifier
+                                        .fillMaxWidth(0.86f)
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(if (message.role == "user") UserBubble else NallyBubble)
+                                        .padding(horizontal = 13.dp, vertical = 9.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
                 Row(
                     Modifier
                         .fillMaxWidth()
@@ -176,11 +274,25 @@ internal fun AssistantOverlay(
                                 if (message.isEmpty()) return@IconButton
                                 draft = ""
                                 sentNotice = "Sending…"
+                                appendMessage(OverlayMessage("local-${UUID.randomUUID()}", "user", message))
                                 scope.launch {
                                     runCatching {
                                         api.sendMessage(UUID.randomUUID().toString(), message)
-                                    }.onSuccess {
-                                        sentNotice = "Sent to Nally"
+                                        var replyFound = false
+                                        repeat(REPLY_POLL_ATTEMPTS) {
+                                            if (!replyFound) {
+                                                delay(REPLY_POLL_DELAY_MS)
+                                                val snapshot = api.fetchMessages(0L)
+                                                val newReplies = snapshot.messages.filter {
+                                                    it.role.equals("assistant", true) && it.id !in knownServerIds
+                                                }
+                                                if (newReplies.isNotEmpty()) {
+                                                    appendServerMessages(newReplies)
+                                                    replyFound = true
+                                                }
+                                            }
+                                        }
+                                        sentNotice = if (replyFound) null else "Nally is still thinking…"
                                     }.onFailure {
                                         sentNotice = it.message ?: "Message could not be sent"
                                     }
@@ -211,7 +323,6 @@ internal fun AssistantOverlay(
                 .pointerInput(containerSize, orbSizePx) {
                     detectDragGestures(
                         onDragEnd = {
-                            // Keep the orb reachable without covering the whole app after a drag.
                             val x = currentX.coerceIn(edgeMarginPx, maxX)
                             orbX = if (x < containerSize.width / 2f) edgeMarginPx else maxX
                             orbY = currentY.coerceIn(edgeMarginPx, maxY)
@@ -222,10 +333,8 @@ internal fun AssistantOverlay(
                         },
                         onDrag = { change, dragAmount ->
                             change.consume()
-                            orbX = ((if (orbX.isNaN()) currentX else orbX) + dragAmount.x)
-                                .coerceIn(edgeMarginPx, maxX)
-                            orbY = ((if (orbY.isNaN()) currentY else orbY) + dragAmount.y)
-                                .coerceIn(edgeMarginPx, maxY)
+                            orbX = ((if (orbX.isNaN()) currentX else orbX) + dragAmount.x).coerceIn(edgeMarginPx, maxX)
+                            orbY = ((if (orbY.isNaN()) currentY else orbY) + dragAmount.y).coerceIn(edgeMarginPx, maxY)
                         }
                     )
                 }
@@ -235,6 +344,10 @@ internal fun AssistantOverlay(
         }
     }
 }
+
+private const val MAX_VISIBLE_MESSAGES = 8 // Four user/assistant turns.
+private const val REPLY_POLL_ATTEMPTS = 20
+private const val REPLY_POLL_DELAY_MS = 900L
 
 private fun assistantStatus(state: VoiceUiState): String = when (state) {
     VoiceUiState.Speaking -> "Speaking"
