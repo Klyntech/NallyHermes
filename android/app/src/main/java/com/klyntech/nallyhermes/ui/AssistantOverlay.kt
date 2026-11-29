@@ -8,16 +8,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -26,6 +22,8 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -105,34 +103,23 @@ internal fun AssistantOverlay(
                 Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
-                    .background(OverlayBackground)
-                    .border(1.dp, OverlayBorder, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                    .padding(horizontal = 16.dp)
                     .navigationBarsPadding()
                     .onGloballyPositioned { coordinates ->
                         val bounds = coordinates.boundsInParent()
                         panelRect = IntRect(bounds.left.toInt(), bounds.top.toInt(), bounds.right.toInt(), bounds.bottom.toInt())
                     }
-                    .padding(start = 18.dp, end = 18.dp, top = 14.dp),
-                // Report the panel's real bounds so the underlying app remains touchable elsewhere.
-                // This also stays correct when the keyboard resizes the assistant window.
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                    .padding(bottom = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Box(
-                    Modifier
-                        .align(Alignment.CenterHorizontally)
-                        .size(width = 42.dp, height = 4.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(OverlayHint.copy(alpha = 0.65f))
-                )
                 Row(
                     Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column {
-                        Text("Nally", color = OverlayText, fontSize = 18.sp)
-                        Text(assistantStatus(state), color = OverlayHint, fontSize = 12.sp)
+                        Text("Nally", color = OverlayText, fontSize = 14.sp)
+                        Text(assistantStatus(state), color = OverlayHint, fontSize = 11.sp)
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         IconButton(onClick = { VoiceCallManager.toggleMute() }) {
@@ -145,24 +132,27 @@ internal fun AssistantOverlay(
                         IconButton(onClick = { expanded = false }) {
                             Icon(Icons.Filled.KeyboardArrowDown, "Minimize Nally", tint = OverlayText)
                         }
+                        IconButton(onClick = { VoiceCallManager.end(); onDismiss() }) {
+                            Icon(Icons.Filled.Close, "End Nally", tint = Color(0xFFE07A6A))
+                        }
                     }
-                }
-                if (!sentNotice.isNullOrBlank()) {
-                    Text(sentNotice.orEmpty(), color = OverlayHint, fontSize = 12.sp)
                 }
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(OverlaySurface)
-                        .border(1.dp, OverlayBorder, RoundedCornerShape(18.dp))
-                        .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                        .clip(RoundedCornerShape(30.dp))
+                        .background(OverlaySurface.copy(alpha = 0.98f))
+                        .border(1.dp, OverlayBorder, RoundedCornerShape(30.dp))
+                        .padding(horizontal = 8.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    IconButton(onClick = { sentNotice = "Nally tools are available in the full app." }) {
+                        Icon(Icons.Filled.Add, "Show Nally tools", tint = OverlayHint)
+                    }
                     BasicTextField(
                         value = draft,
                         onValueChange = { draft = it; sentNotice = null },
-                        modifier = Modifier.weight(1f).padding(vertical = 10.dp),
+                        modifier = Modifier.weight(1f).padding(horizontal = 6.dp, vertical = 9.dp),
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                         textStyle = TextStyle(color = OverlayText, fontSize = 16.sp),
@@ -171,44 +161,37 @@ internal fun AssistantOverlay(
                             inner()
                         }
                     )
-                    IconButton(
-                        onClick = {
-                            val message = draft.trim()
-                            if (message.isEmpty()) return@IconButton
-                            draft = ""
-                            sentNotice = "Sending…"
-                            scope.launch {
-                                runCatching {
-                                    api.sendMessage(UUID.randomUUID().toString(), message)
-                                }.onSuccess {
-                                    sentNotice = "Sent to Nally"
-                                }.onFailure {
-                                    sentNotice = it.message ?: "Message could not be sent"
+                    if (draft.isBlank()) {
+                        IconButton(onClick = { VoiceCallManager.toggleMute() }) {
+                            Icon(
+                                if (muted) Icons.Filled.MicOff else Icons.Filled.Mic,
+                                contentDescription = if (muted) "Unmute microphone" else "Mute microphone",
+                                tint = if (muted) Color(0xFFE07A6A) else OverlayText
+                            )
+                        }
+                    } else {
+                        IconButton(
+                            onClick = {
+                                val message = draft.trim()
+                                if (message.isEmpty()) return@IconButton
+                                draft = ""
+                                sentNotice = "Sending…"
+                                scope.launch {
+                                    runCatching {
+                                        api.sendMessage(UUID.randomUUID().toString(), message)
+                                    }.onSuccess {
+                                        sentNotice = "Sent to Nally"
+                                    }.onFailure {
+                                        sentNotice = it.message ?: "Message could not be sent"
+                                    }
                                 }
                             }
+                        ) {
+                            Icon(Icons.Filled.Send, "Send message", tint = OverlayText)
                         }
-                    ) {
-                        Icon(Icons.Filled.Send, "Send message", tint = OverlayText)
                     }
                 }
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Tap the orb to minimize", color = OverlayHint, fontSize = 12.sp)
-                    Text(
-                        "End",
-                        color = Color(0xFFE07A6A),
-                        fontSize = 13.sp,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(Color(0x331F1513))
-                            .clickable { VoiceCallManager.end(); onDismiss() }
-                            .padding(horizontal = 14.dp, vertical = 8.dp)
-                    )
-                }
-                Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
+                if (!sentNotice.isNullOrBlank()) Text(sentNotice.orEmpty(), color = OverlayHint, fontSize = 11.sp)
             }
         }
 
