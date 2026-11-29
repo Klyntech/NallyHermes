@@ -140,7 +140,7 @@ class NallyVoiceInteractionSession(context: Context) :
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
         runCatching { VoiceCallManager.start(MobileApi(context), context) }
             .onFailure { error ->
-                Log.e(TAG, "Could not start assistant call", error)
+                Log.e("NallyAssistant", "Could not start assistant call", error)
                 hide()
             }
     }
