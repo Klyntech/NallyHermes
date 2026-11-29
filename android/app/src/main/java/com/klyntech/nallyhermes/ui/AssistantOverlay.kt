@@ -79,7 +79,7 @@ internal fun AssistantOverlay(
     var panelRect by remember { mutableStateOf<IntRect?>(null) }
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
-    val orbSizePx = with(density) { 120.dp.toPx() }
+    val orbSizePx = with(density) { 90.dp.toPx() }
     val edgeMarginPx = with(density) { 16.dp.toPx() }
     val state = VoiceCallManager.state
     val level = VoiceCallManager.audioLevel
@@ -219,7 +219,7 @@ internal fun AssistantOverlay(
         Box(
             Modifier
                 .offset { IntOffset(currentX.toInt(), currentY.toInt()) }
-                .size(120.dp)
+                .size(90.dp)
                 .onGloballyPositioned { coordinates ->
                     val orb = coordinates.boundsInParent()
                     val orbRect = IntRect(orb.left.toInt(), orb.top.toInt(), orb.right.toInt(), orb.bottom.toInt())
@@ -248,7 +248,7 @@ internal fun AssistantOverlay(
                 }
                 .clickable { expanded = !expanded }
         ) {
-            VoiceOrb(state, level, Modifier.size(120.dp))
+            VoiceOrb(state, level, Modifier.size(90.dp))
         }
     }
 }
