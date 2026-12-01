@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
+import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -48,10 +50,19 @@ internal object VoiceCallManager {
 
     private class Attempt {
         var reachedListening = false
+        /** Monotonic time the attempt first reached Listening; 0 until then. */
+        var listeningAtMs = 0L
         var error: NativeVoiceSession.Event.Error? = null
     }
 
+    private const val TAG = "NallyVoiceCall"
     private const val MAX_RECONNECTS = 3
+    /**
+     * A call must stay up this long after reaching Listening before the reconnect budget refills.
+     * Without this, a server that accepts the socket and then drops it every few seconds would make
+     * the app reconnect forever with the microphone held open.
+     */
+    private const val STABLE_CALL_MS = 15_000L
     private val main = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var api: MobileApi? = null
@@ -140,9 +151,9 @@ internal object VoiceCallManager {
         when (event) {
             NativeVoiceSession.Event.Connected -> Unit
             is NativeVoiceSession.Event.State -> {
-                if (event.state == VoiceUiState.Listening) {
+                if (event.state == VoiceUiState.Listening && !attempt.reachedListening) {
                     attempt.reachedListening = true
-                    reconnectAttempt = 0
+                    attempt.listeningAtMs = SystemClock.elapsedRealtime()
                 }
                 state = event.state
                 if (event.state != VoiceUiState.Listening && event.state != VoiceUiState.Speaking) audioLevel = 0f
@@ -160,6 +171,10 @@ internal object VoiceCallManager {
         starting = false
         audioLevel = 0f
         val error = attempt.error
+        // Only a call that held for a while earns a fresh reconnect budget.
+        val stable = attempt.reachedListening &&
+            SystemClock.elapsedRealtime() - attempt.listeningAtMs >= STABLE_CALL_MS
+        if (stable) reconnectAttempt = 0
         // A dropped connection in the middle of a call: try again instead of ending it.
         if (error != null && error.retryable && attempt.reachedListening && reconnectAttempt < MAX_RECONNECTS) {
             scheduleReconnect()
@@ -191,11 +206,37 @@ internal object VoiceCallManager {
         audioLevel = 0f
         caption = null
         state = VoiceUiState.Ended
-        notice = message
+        if (message != null && message != "Call ended.") Log.i(TAG, "Call finished: $message")
+        notice = message?.let(::friendlyMessage)
         gateVisible = true
         appContext?.let {
             WakeWordService.resumeAfterVoiceCall(it)
             VoiceCallService.stop(it)
+        }
+    }
+
+    /**
+     * Server and transport errors carry backend detail (env var names, WebSocket codes, PCM format
+     * jargon). People should see a short sentence and a next step; the raw text stays in logcat.
+     */
+    private fun friendlyMessage(raw: String): String {
+        val m = raw.lowercase()
+        return when {
+            "deepgram" in m || "elevenlabs" in m || "voice_enabled" in m || "not enabled" in m ->
+                "Voice isn't available right now. Please try again in a moment."
+            "ticket rejected" in m || "login expired" in m ->
+                "Your session has expired. Sign in again from Settings, then start the call."
+            "already active" in m ->
+                "Another call is already active. End it, then try again."
+            "backed up" in m ->
+                "Your connection is too slow for a voice call. Check your network and try again."
+            "voice server closed" in m || "network or tls" in m || "ws " in m ->
+                "The connection dropped. Check your network and try again."
+            "pcm" in m || "unsupported" in m || "invalid" in m || "audio frame" in m ->
+                "Voice ran into an unexpected problem. Please try again."
+            "audio focus" in m ->
+                "Another app is using the audio. Close it and try again."
+            else -> raw.take(140)
         }
     }
 }
