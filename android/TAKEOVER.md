@@ -3,55 +3,46 @@
 Goal: the native app becomes the primary way to talk to Nally (the agent in `v4`), replacing Telegram
 as the main chat interface, and gives Nally controlled device access the way Gemini, Bixby and Siri do.
 
-This branch (`takeover/foundation`) is the first slice. Nothing here has been compiled yet: build it in
-Android Studio or CI before merging.
+Nothing on this branch has been compiled yet. Build it in Android Studio or CI before merging, and
+expect to fix a few import or type errors from the file split.
 
-## Audit findings
+## Done on this branch
+
+| Area | Change |
+|------|--------|
+| Voice | Reconnect budget refills only after 15 s of stable listening (was: reset on every Listening, so a flapping server caused an endless reconnect loop with the mic open). |
+| Voice | Backend detail (`DEEPGRAM_API_KEY`, `VOICE_ENABLED`, `WS 1006`, PCM jargon) no longer reaches the UI; `friendlyMessage()` maps it to short sentences and the raw text goes to logcat. |
+| Login | `BloomLoginBackdrop`: Screen-blended violet, blue, sage and ember light sources at 20 to 46 percent alpha (old backdrop was 4 to 8 percent). Also used behind the pairing, welcome-back and sync screens so sign-in feels like one surface. |
+| Structure | `NallyHermesApp.kt` went from about 107 KB to about 30 KB (shell only). Screens now live in `AuthScreens.kt`, `ChatScreen.kt`, `ChatComposer.kt`, `SettingsScreen.kt`, with a shared `NallyIcon` in `Components.kt`. |
+| Sync | Message polling backs off (1.5 s up to 12 s) while the network is failing and resets on success. |
+| Settings | Removed rows that only showed a toast and did nothing (Skills, Connectors, the fake "Voice persona" toggle). App Updates is now a row in the App group. |
+| Copy | Sign-in and sync text no longer says everything is "synced with Telegram"; approval and failure messages are plainer. |
+
+## Still open
 
 ### Voice call path
 
-| # | Finding | Status |
-|---|---------|--------|
-| 1 | `reconnectAttempt` reset to 0 on every `Listening`, so a server that drops the socket every few seconds reconnected forever with the mic held open. | Fixed: budget only refills after 15 s of stable listening. |
-| 2 | Backend detail reached the UI (`DEEPGRAM_API_KEY`, `VOICE_ENABLED`, `WS 1006`, PCM format text). | Fixed: `friendlyMessage()` maps to short sentences; raw text goes to logcat. |
-| 3 | A permanent `AUDIOFOCUS_LOSS` (another app starts media) leaves the UI on Interrupted with no recovery. | Open. `NativeVoiceSession.requestAudioFocus` |
-| 4 | API < 31 never starts Bluetooth SCO, so a Bluetooth headset mic is not used. | Open. `configureLegacyRoute` |
-| 5 | An expired login (HTTP 401 on the ticket) ends the call with text only; it should route to sign-in. | Open. Needs a typed error from `MobileApi`. |
-| 6 | Audio-focus callback mutates `phase` on the main thread while OkHttp threads read it. | Open. Make `phase` update go through one thread. |
-| 7 | No hardware / headset button hang-up, no ringing-style call UI. | Open. |
+| # | Finding | Where |
+|---|---------|-------|
+| 3 | A permanent `AUDIOFOCUS_LOSS` leaves the UI on Interrupted until the user speaks (audio still recovers on the next reply). | `NativeVoiceSession.requestAudioFocus` |
+| 4 | API < 31 never starts Bluetooth SCO, so a Bluetooth headset mic is not used. | `NativeVoiceSession.configureLegacyRoute` |
+| 5 | An expired login (HTTP 401 on the ticket) ends the call with text only; it should route to sign-in. Needs a typed error from `MobileApi`. | `VoiceCallManager.connect` |
+| 6 | The audio-focus callback mutates `phase` on the main thread while OkHttp threads read it. | `NativeVoiceSession` |
+| 7 | No headset-button hang-up and no incoming-call style UI. | new |
 
-### Architecture
-
-`ui/NallyHermesApp.kt` is about 107 KB: login, pairing, sync, chat, composer, settings and navigation
-in one file. Every redesign below is risky until it is split. Proposed layout:
-
-```
-ui/auth/       LoginScreen, PairingScreen, BloomLoginBackdrop
-ui/chat/       ChatScreen, MessageList, Composer, AttachmentTray, ApprovalCard
-ui/settings/   SettingsScreen, rows, device-access screen
-ui/components/ icons, buttons, empty/error states
-ui/theme/      tokens, type scale, motion
-```
-
-### Login
-
-The existing backdrop drew its colour fields at 4 to 8 percent alpha, so the gradients were barely
-visible. `BloomLoginBackdrop` (this branch) uses Screen-blended light sources at 20 to 46 percent with
-one shared looping phase. It is not wired in yet: `NallyHermesApp.kt` still calls
-`PolishedLoginBackdrop()`. Wiring it is part of the file split.
-
-### Telegram dependence (what has to move native)
+### Needs backend work on `v4`
 
 | Today | Native replacement |
 |-------|--------------------|
-| Approvals: "Approval in Telegram" card, `awaiting_approval` status | In-app approval sheet with approve / deny, action summary, expiry |
-| Sign-in: Telegram login or `/mobile` one-time code | Keep as options; add Google/GitHub/email as first-class |
-| Account linking: "send /linknallyaccount in Telegram" | Link flow inside Settings |
-| Attachments: none in the composer today | Photo, camera, file and voice-note attachments |
-| Settings rows that only show a toast (Appearance, Skills, Connectors, Voice persona) | Real screens |
+| Approvals happen in Telegram ("Approval needed" card) | In-app approve / deny sheet with action summary and expiry. Needs a mobile approvals endpoint. |
+| Attachments do not exist in the composer | Photo, camera, file and voice-note attachments. Needs an upload endpoint and a message schema with attachment refs. |
+| Account linking: "send /linknallyaccount in Telegram" | Link Google / GitHub from Settings. Needs an authenticated link-start endpoint. |
+| Email sign-in shows "coming in a later build" | Real email sign-in. |
 
-Backend work is required for approvals and attachments (new mobile endpoints on `v4`). Nothing in this
-branch assumes their shape yet.
+### Design system
+
+Screens still use scattered literal colours and dp values. Next: a `theme/` token set (colour roles,
+type scale, spacing, radius, motion), then move each screen onto it so a restyle is one file.
 
 ## Device control (Companion)
 
@@ -60,25 +51,24 @@ Existing: protocol, registry with confirmation tiers, bound service, four action
 
 Roadmap, in order:
 
-1. Enforce confirmation tiers (the tiers are declared, nothing blocks on them yet).
-2. Tool schema on the `v4` side so the agent can emit `CompanionRequest`s, with a signed, short-lived
+1. Enforce confirmation tiers (declared, but nothing blocks on them yet).
+2. Tool schema on the `v4` side so the agent can emit `CompanionRequest`s, over a signed, short-lived
    channel from server to device.
-3. In-app approval UI for SOFT / HARD actions, and an audit log screen of everything Nally did.
+3. In-app approval UI for SOFT / HARD actions, plus an audit-log screen of everything Nally did.
 4. Capabilities that need runtime permission: notifications (NotificationListenerService), contacts,
    calendar, SMS / calls (default-dialer limits apply), media search.
-5. Screen control through an AccessibilityService. Highest risk, so last, behind HARD confirmation
-   and an explicit Settings opt-in.
+5. Screen control through an AccessibilityService. Highest risk, so last, behind HARD confirmation and
+   an explicit Settings opt-in.
 6. Register as the device assistant role (`NallyAssistant` already exists) so the power-button gesture
    opens Nally.
 
-Hard rules: only registry action ids are callable; every capability declares its permission; nothing
-in the HARD tier runs without an on-screen tap that the agent cannot synthesise.
+Hard rules: only registry action ids are callable; every capability declares its permission; nothing in
+the HARD tier runs without an on-screen tap that the agent cannot synthesise.
 
-## Order of work
+## Order of work from here
 
-1. (this commit) voice reconnect fix and error text, bloom backdrop, this plan
-2. Split `NallyHermesApp.kt`, wire the bloom backdrop, no visual change elsewhere
-3. Design tokens and type scale, then the chat surface and composer
-4. Attachments, then native approvals (needs backend endpoints)
-5. Settings rebuilt as real screens
-6. Companion enforcement, tool schema, approval UI
+1. Merge this branch after a clean build and a device smoke test (sign-in, sync, chat, voice call, settings).
+2. Design tokens and type scale, then restyle chat and composer onto them.
+3. Companion enforcement (tiers), then the `v4` tool schema.
+4. Backend approvals and attachments endpoints, then the native UI for them.
+5. Remaining voice items above.
