@@ -152,10 +152,6 @@
             android:exported="false" />
 
         <!-- Legacy provider name for existing placements -->
-        <!-- Device-control layer. Not exported; only the NallyHermes process may bind. -->
-        <service
-            android:name=".companion.NallyMobileCompanionService"
-        android:exported="false" />
         <receiver
             android:name=".NallyWidgetProvider"
             android:exported="true"
