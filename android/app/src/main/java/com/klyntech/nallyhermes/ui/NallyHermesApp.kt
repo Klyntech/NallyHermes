@@ -756,7 +756,8 @@ private fun TelegramLoginScreen(
 
 @Composable
 private fun PolishedLoginBackdrop() {
-    // Render / Claude style: slow floating color fields, never busy
+    // Dark editorial gallery language inspired by the supplied design references:
+    // soft gradient fields, sparse geometry, rounded cards, and a calm text-safe center.
     val transition = rememberInfiniteTransition(label = "loginAtmosphere")
 
     val driftA by transition.animateFloat(
@@ -786,7 +787,7 @@ private fun PolishedLoginBackdrop() {
     val sweep by transition.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(48_000, easing = LinearEasing), RepeatMode.Restart),
+        animationSpec = infiniteRepeatable(tween(52_000, easing = LinearEasing), RepeatMode.Restart),
         label = "sweep"
     )
 
@@ -794,20 +795,21 @@ private fun PolishedLoginBackdrop() {
         val w = size.width
         val h = size.height
 
-        // Base vignette — keeps edges dark like Claude's login shell
+        // Near-black base with a soft editorial vignette.
         drawRect(
             Brush.radialGradient(
-                colors = listOf(Color(0xFF141612), Color(0xFF0B0C0B)),
-                center = Offset(w * 0.5f, h * 0.42f),
-                radius = maxOf(w, h) * 0.85f
+                colors = listOf(Color(0xFF171A18), Color(0xFF0A0B0B)),
+                center = Offset(w * 0.5f, h * 0.38f),
+                radius = maxOf(w, h) * 0.92f
             )
         )
 
-        // Soft mesh blobs — olive / teal / telegram blue at very low alpha
-        val blob1 = Offset(w * (0.72f + driftA), h * (0.22f + driftB * 0.4f))
-        val blob2 = Offset(w * (0.18f + driftB), h * (0.58f + driftA * 0.5f))
-        val blob3 = Offset(w * (0.55f + driftC), h * (0.72f + driftB * 0.3f))
-        val blob4 = Offset(w * (0.88f + driftA * 0.5f), h * (0.55f + driftC))
+        // Oversized, low-contrast mesh fields. The movement is intentionally slow so
+        // the login task remains calm on lower-end devices.
+        val blob1 = Offset(w * (0.86f + driftA), h * (0.14f + driftB * 0.4f))
+        val blob2 = Offset(w * (0.08f + driftB), h * (0.48f + driftA * 0.5f))
+        val blob3 = Offset(w * (0.76f + driftC), h * (0.78f + driftB * 0.3f))
+        val blob4 = Offset(w * (0.18f + driftA * 0.5f), h * (0.88f + driftC))
 
         fun softBlob(center: Offset, color: Color, radiusFrac: Float, alpha: Float) {
             val r = w * radiusFrac
@@ -822,25 +824,100 @@ private fun PolishedLoginBackdrop() {
             )
         }
 
-        softBlob(blob1, Color(0xFF2AABEE), 0.55f, 0.10f * breathe)
-        softBlob(blob2, Color(0xFFA3B18A), 0.50f, 0.11f * breathe)
-        softBlob(blob3, Color(0xFF588157), 0.42f, 0.08f * breathe)
-        softBlob(blob4, Color(0xFF3D8CDB), 0.36f, 0.07f * (1.2f - breathe * 0.4f))
+        softBlob(blob1, Color(0xFF6D43C8), 0.48f, 0.075f * breathe)
+        softBlob(blob2, Color(0xFF2AABEE), 0.54f, 0.08f * breathe)
+        softBlob(blob3, Color(0xFFA3B18A), 0.42f, 0.085f * breathe)
+        softBlob(blob4, Color(0xFFFF6A4D), 0.34f, 0.045f * (1.2f - breathe * 0.4f))
 
-        // Ultra-slow rotating sheen — almost imperceptible depth
+        // Large, faint rounded tiles suggest an abstract visual catalogue without
+        // importing screenshots or recognizable artwork from any reference site.
+        val tileStroke = Color.White.copy(alpha = 0.055f)
+        drawRoundRect(
+            brush = Brush.linearGradient(
+                listOf(Color(0xFF283D48).copy(alpha = 0.22f), Color(0xFF111615).copy(alpha = 0.04f)),
+                start = Offset(w * 0.68f, h * 0.04f),
+                end = Offset(w, h * 0.24f)
+            ),
+            topLeft = Offset(w * 0.66f, h * 0.04f),
+            size = Size(w * 0.42f, h * 0.17f),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(w * 0.045f),
+            style = androidx.compose.ui.graphics.drawscope.Fill
+        )
+        drawRoundRect(
+            color = tileStroke,
+            topLeft = Offset(w * 0.66f, h * 0.04f),
+            size = Size(w * 0.42f, h * 0.17f),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(w * 0.045f),
+            style = Stroke(width = 1.2f)
+        )
+        drawRoundRect(
+            brush = Brush.linearGradient(
+                listOf(Color(0xFF382B55).copy(alpha = 0.17f), Color(0xFF121313).copy(alpha = 0.02f)),
+                start = Offset(-w * 0.08f, h * 0.62f),
+                end = Offset(w * 0.28f, h * 0.84f)
+            ),
+            topLeft = Offset(-w * 0.08f, h * 0.62f),
+            size = Size(w * 0.38f, h * 0.22f),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(w * 0.055f),
+            style = androidx.compose.ui.graphics.drawscope.Fill
+        )
+        drawRoundRect(
+            color = tileStroke.copy(alpha = 0.7f),
+            topLeft = Offset(-w * 0.08f, h * 0.62f),
+            size = Size(w * 0.38f, h * 0.22f),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(w * 0.055f),
+            style = Stroke(width = 1.2f)
+        )
+
+        // Sparse orbital rings and radial traces keep the perimeter generative,
+        // while the central reading zone stays deliberately quiet.
         val angle = Math.toRadians(sweep.toDouble())
         val sheenCenter = Offset(
-            (w * 0.5f + kotlin.math.cos(angle).toFloat() * w * 0.18f),
-            (h * 0.4f + kotlin.math.sin(angle).toFloat() * h * 0.12f)
+            (w * 0.78f + kotlin.math.cos(angle).toFloat() * w * 0.12f),
+            (h * 0.32f + kotlin.math.sin(angle).toFloat() * h * 0.08f)
         )
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(Color.White.copy(alpha = 0.025f * breathe), Color.Transparent),
+                colors = listOf(Color.White.copy(alpha = 0.035f * breathe), Color.Transparent),
                 center = sheenCenter,
-                radius = w * 0.35f
+                radius = w * 0.28f
             ),
-            radius = w * 0.35f,
+            radius = w * 0.28f,
             center = sheenCenter
+        )
+
+        val ringCenter = Offset(w * 0.86f, h * 0.26f)
+        drawCircle(
+            color = Color.White.copy(alpha = 0.07f),
+            radius = w * 0.22f,
+            center = ringCenter,
+            style = Stroke(width = 1.2f)
+        )
+        drawCircle(
+            color = Color(0xFFA3B18A).copy(alpha = 0.08f),
+            radius = w * 0.31f,
+            center = ringCenter,
+            style = Stroke(width = 1.0f)
+        )
+        for (index in 0 until 18) {
+            val t = index / 18f
+            val x = (w * (0.06f + t * 0.9f))
+            val y = h * (0.09f + ((index * 37) % 100) / 100f * 0.82f)
+            drawCircle(
+                color = Color.White.copy(alpha = 0.018f + (index % 3) * 0.006f),
+                radius = 1.2f + (index % 2),
+                center = Offset(x, y)
+            )
+        }
+
+        // Keep the form readable over the visual field and fade the lower edge
+        // into the navigation area.
+        drawRect(
+            Brush.verticalGradient(
+                listOf(Color.Transparent, Color(0xFF080909).copy(alpha = 0.32f)),
+                startY = h * 0.55f,
+                endY = h
+            )
         )
     }
 }
