@@ -28,11 +28,15 @@ class Settings(BaseSettings):
     )
     # Comma-separated: searxng,tavily,exa  (string avoids pydantic-settings list JSON decode issues)
     search_providers: str = Field(
-        default="searxng,tavily,exa",
+        default="searxng,tavily,exa,google",
         validation_alias="SEARCH_PROVIDERS",
     )
     tavily_api_key: str = Field(default="", validation_alias="TAVILY_API_KEY")
     exa_api_key: str = Field(default="", validation_alias="EXA_API_KEY")
+    # Google organic results via Serper (recommended) or Programmable Search
+    serper_api_key: str = Field(default="", validation_alias="SERPER_API_KEY")
+    google_cse_api_key: str = Field(default="", validation_alias="GOOGLE_CSE_API_KEY")
+    google_cse_cx: str = Field(default="", validation_alias="GOOGLE_CSE_CX")
 
     model_config = SettingsConfigDict(
         env_file=(".env", ".environment"),
