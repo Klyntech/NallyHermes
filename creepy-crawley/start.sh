@@ -5,12 +5,17 @@ export SEARXNG_PORT=8080
 export SEARXNG_BIND_ADDRESS=127.0.0.1
 export GRANIAN_HOST=127.0.0.1
 export SEARXNG_LIMITER=false
+export PYTHONPATH="/usr/local/searxng${PYTHONPATH:+:$PYTHONPATH}"
 
 # Prefer system Python from the Playwright image (where deps were installed).
 PYTHON_BIN="${PYTHON_BIN:-python3}"
 if command -v python >/dev/null 2>&1; then
     PYTHON_BIN=python
 fi
+
+# Fail with a direct diagnostic if the Python 3.10 compatibility shim is not
+# available to the worker environment.
+"$PYTHON_BIN" -c 'import typing; assert hasattr(typing, "NotRequired"), "typing.NotRequired compatibility shim is unavailable"'
 
 if [ -z "${SEARXNG_SECRET:-}" ]; then
     SEARXNG_SECRET=$("$PYTHON_BIN" -c 'import secrets; print(secrets.token_urlsafe(48))')

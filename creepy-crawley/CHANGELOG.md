@@ -3,6 +3,19 @@
 All notable changes to **Nally Creepy Crawley** are documented here.  
 Dates are UTC commit days on branch `NallyCreepyCrawley`.
 
+## [0.6.6] — 2026-12-03
+
+### Fixed
+- Explicitly exports `/usr/local/searxng` through `PYTHONPATH` so Granian
+  worker processes load the Python 3.10 compatibility shim.
+- Added a startup assertion with a direct diagnostic when the typing shim is
+  unavailable.
+
+### Notes
+- The SQLite multi-thread-mode messages emitted by SearXNG are non-fatal
+  compatibility diagnostics; the service uses a single Granian worker and
+  continues startup after them.
+
 ## [0.6.5] — 2026-12-03
 
 ### Fixed
