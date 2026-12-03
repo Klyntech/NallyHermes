@@ -271,6 +271,18 @@ async def metrics() -> dict:
 
 
 
+
+@app.get(
+    "/v1/agent-manual",
+    summary="Agent tool manual (machine-readable)",
+    tags=["docs"],
+    response_description="How to use this service: tools, args, and recommended agent workflow",
+)
+async def get_agent_manual() -> dict:
+    """JSON manual for models and orchestrators. Prefer this over guessing request shapes."""
+    return agent_manual("0.7.0")
+
+
 @app.get("/")
 async def root() -> dict:
     return {
