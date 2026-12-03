@@ -14,11 +14,39 @@ WORKDIR /app
 
 COPY --from=lightpanda /usr/local/bin/lightpanda /usr/local/bin/lightpanda
 
-# Keep the API dependencies isolated from SearXNG's own Python environment.
+# Build tools required to compile greenlet (Playwright dependency) on Python 3.14.
+# Playwright's --with-deps installs Chromium runtime libraries.
 COPY requirements.txt /app/requirements.txt
-RUN /usr/local/searxng/.venv/bin/python -m venv /opt/api-venv \
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        build-essential \
+        g++ \
+        gcc \
+        make \
+        python3-dev \
+        ca-certificates \
+        curl \
+        libnss3 \
+        libnspr4 \
+        libatk1.0-0 \
+        libatk-bridge2.0-0 \
+        libcups2 \
+        libdrm2 \
+        libxkbcommon0 \
+        libxcomposite1 \
+        libxdamage1 \
+        libxfixes3 \
+        libxrandr2 \
+        libgbm1 \
+        libasound2 \
+        libpango-1.0-0 \
+        libcairo2 \
+    && /usr/local/searxng/.venv/bin/python -m venv /opt/api-venv \
+    && /opt/api-venv/bin/pip install --no-cache-dir --upgrade pip \
     && /opt/api-venv/bin/pip install --no-cache-dir -r /app/requirements.txt \
-    && /opt/api-venv/bin/playwright install --with-deps chromium
+    && /opt/api-venv/bin/playwright install chromium \
+    && apt-get purge -y --auto-remove build-essential g++ gcc make python3-dev \
+    && rm -rf /var/lib/apt/lists/* /root/.cache/pip
 
 COPY app ./app
 COPY searxng/settings.yml /etc/searxng/settings.yml
