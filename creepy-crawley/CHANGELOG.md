@@ -3,6 +3,16 @@
 All notable changes to **Nally Creepy Crawley** are documented here.  
 Dates are UTC commit days on branch `NallyCreepyCrawley`.
 
+## [0.6.3] — 2026-12-03
+
+### Fixed
+- Replaced the incompatible SearXNG virtualenv copied from the official image
+  with native installation of SearXNG's pinned dependencies and Granian in the
+  Playwright image's Python environment.
+- Updated the embedded SearXNG entrypoint to launch the native `granian`
+  executable, fixing the runtime `granian: not found` failure caused by the
+  source image's Python ABI.
+
 ## [0.6.2] — 2026-12-03
 
 ### Fixed

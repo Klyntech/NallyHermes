@@ -22,18 +22,22 @@ COPY --from=lightpanda /usr/local/bin/lightpanda /usr/local/bin/lightpanda
 
 WORKDIR /app
 COPY requirements.txt /app/requirements.txt
+COPY searxng/requirements.txt /tmp/searxng-requirements.txt
+COPY searxng/requirements-server.txt /tmp/searxng-requirements-server.txt
 
 # This image ships Python + pip but not ensurepip/venv. Install API deps
 # system-wide into /usr/local and reuse the preinstalled Chromium.
 RUN pip install --no-cache-dir --upgrade pip \
     && pip install --no-cache-dir -r /app/requirements.txt \
+    && pip install --no-cache-dir -r /tmp/searxng-requirements.txt -r /tmp/searxng-requirements-server.txt \
     && playwright install chromium
 
-# SearXNG application tree (search backend)
-COPY --from=searxng_src /usr/local/searxng /usr/local/searxng
-# Keep the runtime virtualenv explicit: the copied entrypoint invokes
-# /usr/local/searxng/.venv/bin/granian directly.
-COPY --from=searxng_src /usr/local/searxng/.venv /usr/local/searxng/.venv
+# Copy only the SearXNG application and container support files. The official
+# image's virtualenv is built for a different Python ABI and cannot be reused
+# in the Playwright image.
+COPY --from=searxng_src /usr/local/searxng/searx /usr/local/searxng/searx
+COPY --from=searxng_src /usr/local/searxng/entrypoint.sh /usr/local/searxng/entrypoint.sh
+COPY --from=searxng_src /usr/local/searxng/settings.template.yml /usr/local/searxng/settings.template.yml
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl libxml2 libxslt1.1 \
@@ -41,7 +45,8 @@ RUN apt-get update \
     && mkdir -p /etc/searxng /var/cache/searxng \
     && groupadd --system --gid 977 searxng \
     && useradd --system --uid 977 --gid searxng --home-dir /usr/local/searxng --no-create-home searxng \
-    && test -x /usr/local/searxng/.venv/bin/granian
+    && sed -i 's#exec /usr/local/searxng/.venv/bin/granian#exec granian#' /usr/local/searxng/entrypoint.sh \
+    && command -v granian
 
 COPY searxng/settings.yml /etc/searxng/settings.yml
 COPY searxng/limiter.toml /etc/searxng/limiter.toml
