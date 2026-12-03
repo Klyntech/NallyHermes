@@ -314,7 +314,7 @@ async def browse(payload: BrowseSessionRequest) -> dict:
         actions = [action.model_dump(exclude_none=True) for action in payload.actions]
         return await run_browse_session(
             actions,
-            session_id=payload.session_id,
+            session_id=getattr(payload, "session_id", None),
             allow_evaluate=payload.allow_evaluate,
         )
     except RuntimeError as exc:
