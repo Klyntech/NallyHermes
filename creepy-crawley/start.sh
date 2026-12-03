@@ -6,8 +6,14 @@ export SEARXNG_BIND_ADDRESS=127.0.0.1
 export GRANIAN_HOST=127.0.0.1
 export SEARXNG_LIMITER=false
 
+# Prefer system Python from the Playwright image (where deps were installed).
+PYTHON_BIN="${PYTHON_BIN:-python3}"
+if command -v python >/dev/null 2>&1; then
+    PYTHON_BIN=python
+fi
+
 if [ -z "${SEARXNG_SECRET:-}" ]; then
-    SEARXNG_SECRET=$(/opt/api-venv/bin/python -c 'import secrets; print(secrets.token_urlsafe(48))')
+    SEARXNG_SECRET=$("$PYTHON_BIN" -c 'import secrets; print(secrets.token_urlsafe(48))')
     export SEARXNG_SECRET
 fi
 
@@ -47,7 +53,7 @@ fi
 ready=0
 attempt=0
 while [ "$attempt" -lt 60 ]; do
-    if /opt/api-venv/bin/python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=1)" >/dev/null 2>&1; then
+    if "$PYTHON_BIN" -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=1)" >/dev/null 2>&1; then
         ready=1
         break
     fi
@@ -68,7 +74,7 @@ if [ "$ready" -ne 1 ]; then
 fi
 
 cd /app
-/opt/api-venv/bin/uvicorn app.main:app --host 0.0.0.0 --port "${PORT:-10000}" &
+"$PYTHON_BIN" -m uvicorn app.main:app --host 0.0.0.0 --port "${PORT:-10000}" &
 API_PID=$!
 
 wait "$API_PID"
