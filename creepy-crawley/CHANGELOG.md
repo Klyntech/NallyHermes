@@ -1,0 +1,72 @@
+# Changelog
+
+All notable changes to **Nally Creepy Crawley** are documented here.  
+Dates are UTC commit days on branch `NallyCreepyCrawley`.
+
+## [0.6.0] — 2026-12-03
+
+### Added
+- Bounded **Playwright** browser automation (`POST /v1/browse`)
+  - Actions: `goto`, `click`, `type`, `press`, `wait`, `wait_ms`, `extract`, `screenshot`
+  - Tab control: `new_tab`, `switch_tab`, `close_tab` (max 3 tabs)
+  - SSRF-safe public URL checks; action/timeout/size caps
+- `PLAYWRIGHT_ENABLED` env flag (default off)
+- `GET /` service info route (avoids bare 404s behind Render health checks)
+- `searxng/limiter.toml` placeholder to silence missing-config warnings
+
+### Fixed
+- Docker build: install `g++` / build tools so `greenlet` (Playwright dep) compiles on Python 3.14
+- SearXNG optional engines `ahmia` / `torch` disabled to stop load errors
+
+### Infrastructure
+- Dockerfile installs Chromium for Playwright; purges compilers after build to limit image bloat
+
+## [0.5.0] — 2026-12-03
+
+### Added
+- **Hybrid multi-provider search**: SearXNG + **Tavily** + **Exa** in parallel
+- `SEARCH_PROVIDERS`, `TAVILY_API_KEY`, `EXA_API_KEY`
+- Response fields: `providers_used`, per-result `provider`
+
+### Fixed
+- `SEARCH_PROVIDERS` stored as string (stops Pydantic Settings 500s on comma-separated env values)
+- Empty search responses are **not** cached (faster recovery when a backend is empty)
+- SearXNG `general.contact_url` set so Wikipedia / Wikidata / OSM engines register
+- Removed incomplete engine overrides that broke general search (e.g. Invidious schema errors)
+
+## [0.4.0] — 2026-12-03
+
+### Added
+- Agent-oriented search controls:
+  - `time_range` (day/week/month/year)
+  - `prefer_text` / `exclude_video`
+  - `boost_domains` / `demote_domains`
+  - `relevance_mode` (`balanced` | `strict`)
+  - `research_mode` (multi-query expand + merge)
+- Modular `ranking.py` + `models.py`
+- Guaranteed non-empty `context` when any usable snippet exists
+- Adaptive extraction size limits (higher for trusted hosts)
+- Expanded metrics / error taxonomy (timeouts, blocked, size limits, Lightpanda, search cache)
+- Search result cache (TTL configurable; later refined in 0.5.0)
+
+### Changed
+- Video engines demoted/disabled for text-first agent results
+- Version surface on `/health` and `/metrics`
+
+## [0.3.x] — prior
+
+### Baseline
+- FastAPI API over embedded SearXNG
+- Trafilatura extraction, optional Lightpanda path (disabled by default)
+- `/v1/search`, `/v1/scrape`, `/v1/crawl`, `/health`, bearer auth, SSRF protections
+- Single-container Docker deploy for Render
+
+---
+
+### Commit map (selected)
+
+| Version theme | Example commits |
+|---------------|-----------------|
+| 0.6 browser | `Add bounded Playwright browser`, `Expose POST /v1/browse`, `Install Playwright Chromium` |
+| 0.5 hybrid | `Hybrid multi-provider search (0.5.0)`, `Add Tavily + Exa providers`, Settings 500 fix |
+| 0.4 agent search | `Wire modular search API (0.4.0)`, ranking module, adaptive size limits, video engine disable |
