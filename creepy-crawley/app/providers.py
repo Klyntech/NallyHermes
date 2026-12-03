@@ -242,6 +242,120 @@ def _iso_days_ago(days: int) -> str:
     return dt.strftime("%Y-%m-%dT00:00:00.000Z")
 
 
+
+
+async def search_google(
+    client: httpx.AsyncClient,
+    settings: Settings,
+    query: str,
+    *,
+    topic: str = "general",
+    time_range: str | None = None,
+    include_domains: list[str] | None = None,
+    exclude_domains: list[str] | None = None,
+    limit: int = 10,
+) -> list[dict[str, Any]]:
+    """Google organic results via Serper, with Google CSE as fallback."""
+    serper_key = (settings.serper_api_key or "").strip()
+    if serper_key:
+        body: dict[str, Any] = {
+            "q": query,
+            "num": min(max(limit, 1), 20),
+        }
+        if topic == "news":
+            endpoint = "https://google.serper.dev/news"
+        else:
+            endpoint = "https://google.serper.dev/search"
+        if time_range:
+            # Serper tbs-style relative windows
+            tbs_map = {"day": "qdr:d", "week": "qdr:w", "month": "qdr:m", "year": "qdr:y"}
+            if time_range in tbs_map:
+                body["tbs"] = tbs_map[time_range]
+        try:
+            response = await client.post(
+                endpoint,
+                headers={
+                    "X-API-KEY": serper_key,
+                    "Content-Type": "application/json",
+                },
+                json=body,
+                timeout=settings.request_timeout_seconds,
+            )
+            response.raise_for_status()
+            data = response.json()
+        except (httpx.HTTPError, ValueError) as exc:
+            logger.warning("serper/google search failed: %s", exc)
+            data = {}
+        out: list[dict[str, Any]] = []
+        items = data.get("news") if topic == "news" else data.get("organic")
+        for item in list(items or []):
+            url = item.get("link") or item.get("url")
+            title = (item.get("title") or "").strip()
+            if not url or not title:
+                continue
+            out.append(
+                {
+                    "title": title,
+                    "url": url,
+                    "content": (item.get("snippet") or item.get("content") or "").strip(),
+                    "score": None,
+                    "published_date": item.get("date") or item.get("published_date"),
+                    "provider": "google",
+                }
+            )
+        if out:
+            return out
+
+    # Google Programmable Search (Custom Search JSON API)
+    cse_key = (settings.google_cse_api_key or "").strip()
+    cse_cx = (settings.google_cse_cx or "").strip()
+    if not cse_key or not cse_cx:
+        return []
+    params: dict[str, str | int] = {
+        "key": cse_key,
+        "cx": cse_cx,
+        "q": query,
+        "num": min(max(limit, 1), 10),
+    }
+    if topic == "news":
+        params["q"] = f"{query} when:7d" if not time_range else query
+    if time_range == "day":
+        params["dateRestrict"] = "d1"
+    elif time_range == "week":
+        params["dateRestrict"] = "w1"
+    elif time_range == "month":
+        params["dateRestrict"] = "m1"
+    elif time_range == "year":
+        params["dateRestrict"] = "y1"
+    try:
+        response = await client.get(
+            "https://www.googleapis.com/customsearch/v1",
+            params=params,
+            timeout=settings.request_timeout_seconds,
+        )
+        response.raise_for_status()
+        data = response.json()
+    except (httpx.HTTPError, ValueError) as exc:
+        logger.warning("google cse search failed: %s", exc)
+        return []
+    out = []
+    for item in list(data.get("items") or []):
+        url = item.get("link")
+        title = (item.get("title") or "").strip()
+        if not url or not title:
+            continue
+        out.append(
+            {
+                "title": title,
+                "url": url,
+                "content": (item.get("snippet") or "").strip(),
+                "score": None,
+                "published_date": None,
+                "provider": "google",
+            }
+        )
+    return out
+
 async def multi_provider_search(
     client: httpx.AsyncClient,
     settings: Settings,
@@ -299,6 +413,28 @@ async def multi_provider_search(
                 (
                     name,
                     search_exa(
+                        client,
+                        settings,
+                        query,
+                        topic=topic,
+                        time_range=time_range,
+                        include_domains=include_domains,
+                        exclude_domains=exclude_domains,
+                        limit=limit,
+                    ),
+                )
+            )
+        elif name in {"google", "serper"} and (
+            (settings.serper_api_key or "").strip()
+            or (
+                (settings.google_cse_api_key or "").strip()
+                and (settings.google_cse_cx or "").strip()
+            )
+        ):
+            tasks.append(
+                (
+                    "google",
+                    search_google(
                         client,
                         settings,
                         query,
