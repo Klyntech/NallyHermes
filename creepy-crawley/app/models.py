@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field, HttpUrl
 
 class ScrapeRequest(BaseModel):
     url: HttpUrl
+    render: bool = False
 
 
 class CrawlRequest(BaseModel):
@@ -97,3 +98,25 @@ class SearchResponse(BaseModel):
     research_queries: list[str] = Field(default_factory=list)
     cache_hit: bool = False
     providers_used: list[str] = Field(default_factory=list)
+
+
+class BrowseAction(BaseModel):
+    type: str
+    url: str | None = None
+    selector: str | None = None
+    text: str | None = None
+    key: str | None = None
+    ms: int | None = None
+    timeout_ms: int | None = None
+    state: str | None = None
+    tab: int | None = None
+    clear: bool | None = None
+    full_page: bool | None = None
+    expression: str | None = None
+
+
+class BrowseSessionRequest(BaseModel):
+    """Run a bounded Playwright action sequence (goto/click/type/tabs/extract)."""
+
+    actions: list[BrowseAction] = Field(..., min_length=1, max_length=12)
+    allow_evaluate: bool = False
