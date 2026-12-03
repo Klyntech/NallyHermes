@@ -359,5 +359,7 @@ async def search(payload: SearchRequest) -> SearchResponse:
         research_queries=queries if payload.research_mode else [],
         cache_hit=False,
     )
-    await store_cached_search(cache_key, response.model_dump(mode="json"))
+    # Avoid caching empty responses so transient backend failures recover quickly.
+    if normalized:
+        await store_cached_search(cache_key, response.model_dump(mode="json"))
     return response
