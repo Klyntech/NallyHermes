@@ -116,7 +116,8 @@ class BrowseAction(BaseModel):
 
 
 class BrowseSessionRequest(BaseModel):
-    """Run a bounded Playwright action sequence (goto/click/type/tabs/extract)."""
+    """Run actions in a bounded Playwright session persisted for up to six hours."""
 
     actions: list[BrowseAction] = Field(..., min_length=1, max_length=12)
+    session_id: str | None = Field(default=None, min_length=1, max_length=128)
     allow_evaluate: bool = False

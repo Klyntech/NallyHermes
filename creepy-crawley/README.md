@@ -46,6 +46,8 @@ Bounded agent browser: **goto, click, type, press, wait, tabs, extract, screensh
 
 - Endpoint: `POST /v1/browse`
 - Max 12 actions / 3 tabs per session
+- Browser tabs persist for up to 6 hours per returned `session_id`; send that ID on later requests
+- Sessions are in-memory and are cleared when the service restarts or the six-hour limit expires
 - Public `http(s)` only (SSRF-safe)
 - Opt-in: `PLAYWRIGHT_ENABLED=true`
 
@@ -85,6 +87,15 @@ curl -X POST https://YOUR_HOST/v1/browse \
       {"type": "extract"}
     ]
   }'
+```
+
+The response includes `session_id` and `session_expires_at`. Reuse the same browser context and its open tabs by sending `session_id` with the next request:
+
+```json
+{
+  "session_id": "<session_id from the previous response>",
+  "actions": [{"type": "extract"}]
+}
 ```
 
 Supported action types: `goto`, `click`, `type`, `press`, `wait`, `wait_ms`, `extract`, `screenshot`, `new_tab`, `switch_tab`, `close_tab`.

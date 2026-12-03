@@ -30,7 +30,7 @@ from .models import (
     SearchResponse,
     SearchResult,
 )
-from .browser import browser_enabled, run_browse_session
+from .browser import browser_enabled, close_browse_sessions, run_browse_session
 from .providers import multi_provider_search
 from .ranking import (
     VIDEO_HOST_MARKERS,
@@ -52,6 +52,11 @@ app = FastAPI(
     ),
     version="0.6.0",
 )
+
+
+@app.on_event("shutdown")
+async def shutdown_browser_sessions() -> None:
+    await close_browse_sessions()
 
 PAGE_FETCH_TIMEOUT = 10.0
 PAGE_FETCH_CONCURRENCY = 4
@@ -260,7 +265,7 @@ async def root() -> dict:
 
 @app.post("/v1/browse", dependencies=[Depends(require_api_key)])
 async def browse(payload: BrowseSessionRequest) -> dict:
-    """Bounded Playwright session: goto, click, type, tabs, extract, screenshot."""
+    """Bounded Playwright session with six-hour tab persistence via session_id."""
     if not browser_enabled():
         raise HTTPException(
             status_code=503,
@@ -268,7 +273,11 @@ async def browse(payload: BrowseSessionRequest) -> dict:
         )
     try:
         actions = [action.model_dump(exclude_none=True) for action in payload.actions]
-        return await run_browse_session(actions, allow_evaluate=payload.allow_evaluate)
+        return await run_browse_session(
+            actions,
+            session_id=payload.session_id,
+            allow_evaluate=payload.allow_evaluate,
+        )
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)[:240]) from exc
     except ValueError as exc:

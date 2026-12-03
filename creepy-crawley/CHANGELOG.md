@@ -3,6 +3,15 @@
 All notable changes to **Nally Creepy Crawley** are documented here.  
 Dates are UTC commit days on branch `NallyCreepyCrawley`.
 
+## [0.6.9] — 2026-12-03
+
+### Added
+- Persisted authenticated Playwright browser tabs for up to six hours per
+  returned `session_id`, allowing multi-request flows such as login and
+  verification.
+- Added automatic expiry, bounded session eviction, and shutdown cleanup so
+  browser contexts do not remain open indefinitely.
+
 ## [0.6.8] — 2026-12-03
 
 ### Fixed
