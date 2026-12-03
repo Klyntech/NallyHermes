@@ -236,6 +236,12 @@ class BrowseSessionRequest(BaseModel):
     Use when search/scrape is not enough (JS apps, multi-step navigation, login flows with session_id).
     """
 
+    session_id: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=128,
+        description="Optional. Reuse a previous browse session_id to keep tabs/cookies for up to ~6 hours.",
+    )
     actions: list[BrowseAction] = Field(
         ...,
         min_length=1,
