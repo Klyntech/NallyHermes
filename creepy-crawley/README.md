@@ -3,7 +3,7 @@
 Private self-hosted **search + extract + bounded browser** API for **NallyHermes**.  
 Returns source material only — no LLM-generated answers.
 
-**Current version: 0.6.0**
+**Current version: 0.6.9**
 
 ---
 
@@ -18,8 +18,9 @@ Parallel fan-out across backends, then merge + re-rank:
 | **SearXNG** | Free local metasearch | `SEARXNG_URL` |
 | **Tavily** | Agent-oriented web search | `TAVILY_API_KEY` |
 | **Exa** | Semantic / research index | `EXA_API_KEY` |
+| **Google** | Google organic results (Serper or CSE) | `SERPER_API_KEY` or `GOOGLE_CSE_*` |
 
-- `SEARCH_PROVIDERS=searxng,tavily,exa` (default)
+- `SEARCH_PROVIDERS=searxng,tavily,exa,google` (default)
 - Providers without keys are skipped automatically
 - Response includes `providers_used` and per-result `provider`
 
@@ -131,6 +132,8 @@ cp .env.example .env
 | `SEARCH_PROVIDERS` | Comma list | `searxng,tavily,exa` |
 | `TAVILY_API_KEY` | Enable Tavily | empty |
 | `EXA_API_KEY` | Enable Exa | empty |
+| `SERPER_API_KEY` | Google results via Serper | empty |
+| `GOOGLE_CSE_API_KEY` / `GOOGLE_CSE_CX` | Google Programmable Search | empty |
 | `PLAYWRIGHT_ENABLED` | Agent browser | `false` |
 | `LIGHTPANDA_ENABLED` | JS short-page fallback | `false` |
 | `SEARCH_CACHE_TTL_SECONDS` | Search cache TTL | `180` |
