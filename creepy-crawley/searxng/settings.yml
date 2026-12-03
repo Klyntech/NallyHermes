@@ -11,6 +11,31 @@ server:
 
 search:
   safe_search: 1
+  default_lang: "en"
   formats:
     - html
     - json
+
+# Prefer text-first engines. Video engines are disabled so general
+# queries stop flooding the agent with YouTube/Vimeo results.
+engines:
+  - name: youtube
+    disabled: true
+  - name: vimeo
+    disabled: true
+  - name: dailymotion
+    disabled: true
+  - name: google videos
+    disabled: true
+  - name: bing videos
+    disabled: true
+  - name: duckduckgo videos
+    disabled: true
+  - name: invidious
+    disabled: true
+  - name: peertube
+    disabled: true
+  - name: media.ccc.de
+    disabled: true
+  - name: sepiasearch
+    disabled: true
