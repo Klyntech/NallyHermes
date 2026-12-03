@@ -3,6 +3,8 @@ use_default_settings: true
 general:
   debug: false
   instance_name: "Nally Creepy Crawley Search"
+  # Required by wikipedia / wikidata / OSM engines in recent SearXNG
+  contact_url: "https://github.com/Klyntech/NallyHermes"
 
 server:
   secret_key: "generated-at-container-start"
@@ -15,17 +17,6 @@ search:
   formats:
     - html
     - json
-  # Prefer non-video categories when engines support it
-  default_doi_resolver: "oadoi.org"
 
-# Demote video engines without hard-disabling unknown names that can break startup.
-# Hard filtering of video hosts is handled in the API layer (exclude_video / prefer_text).
-engines:
-  - name: youtube
-    disabled: true
-  - name: vimeo
-    disabled: true
-  - name: dailymotion
-    disabled: true
-  - name: invidious
-    disabled: true
+# Do not override engine schemas here — incomplete entries break loading
+# (e.g. invidious without engine field). Video filtering is handled in the API.
