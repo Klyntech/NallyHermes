@@ -55,6 +55,7 @@ class SearchResult(BaseModel):
     published_date_source: Literal["source_reported"] = "source_reported"
     published_date_verified: bool = False
     is_video: bool = False
+    provider: str | None = None
 
 
 class ContextItem(BaseModel):
@@ -82,6 +83,7 @@ class SourceItem(BaseModel):
     published_date_source: Literal["source_reported"] = "source_reported"
     published_date_verified: bool = False
     is_video: bool = False
+    provider: str | None = None
 
 
 class SearchResponse(BaseModel):
@@ -94,3 +96,4 @@ class SearchResponse(BaseModel):
     response_time: float
     research_queries: list[str] = Field(default_factory=list)
     cache_hit: bool = False
+    providers_used: list[str] = Field(default_factory=list)
