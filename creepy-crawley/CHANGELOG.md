@@ -12,6 +12,16 @@
 All notable changes to **Nally Creepy Crawley** are documented here.  
 Dates are UTC commit days on branch `NallyCreepyCrawley`.
 
+## [0.7.0] — 2026-12-03
+
+### Added
+- **`GET /v1/agent-manual`** — machine-readable tool manual for models (purpose, auth, when_to_use, args, examples)
+- Rich OpenAPI field descriptions and route summaries on search/scrape/crawl/browse
+- Root payload links to `agent_manual`, `openapi`, and service purpose
+
+### Changed
+- FastAPI app description rewritten as an agent-facing contract (source material only, not an answer engine)
+
 ## [0.6.9] — 2026-12-03
 
 ### Added
