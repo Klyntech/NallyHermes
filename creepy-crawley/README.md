@@ -2,21 +2,34 @@
 
 Private self-hosted search + page extraction API for **NallyHermes**. Returns source material only — no LLM answers.
 
-**Version 0.4.0**
+**Version 0.5.0**
 
-## Highlights
+## Hybrid search providers
 
-- Text-first search (video engines disabled in SearXNG; YouTube/Vimeo demoted/excluded by default)
+Creepy Crawley fans out to one or more backends in parallel, then merges and re-ranks:
+
+| Provider | Role | Config |
+|----------|------|--------|
+| **SearXNG** | Free local metasearch (always available) | `SEARXNG_URL` |
+| **Tavily** | Agent-oriented web search | `TAVILY_API_KEY` |
+| **Exa** | Semantic / research-oriented index | `EXA_API_KEY` |
+
+Set `SEARCH_PROVIDERS=searxng,tavily,exa` (default). Providers without API keys are skipped automatically. If only SearXNG is configured, behaviour matches 0.4.x.
+
+Response includes `providers_used` so the agent can see which backends contributed.
+
+## Agent search controls
+
+- Text-first defaults (`prefer_text`, `exclude_video`)
 - `time_range`: day | week | month | year
-- `prefer_text` / `exclude_video`, `boost_domains` / `demote_domains`
-- `relevance_mode`: `balanced` (default, agent-friendly) or `strict`
+- `boost_domains` / `demote_domains`
+- `relevance_mode`: `balanced` (default) or `strict`
 - Guaranteed non-empty `context` when any usable snippet exists
 - `research_mode`: multi-query expansion + merge
-- Adaptive page size limits (5 MB for trusted text hosts)
-- Search response cache (~3 min)
-- Richer extraction metrics (timeouts, blocked, size limits, Lightpanda)
+- Adaptive page size limits for trusted hosts
+- Search response cache (~3 min; empty results are not cached)
 
-## Search example
+## Example
 
 ```bash
 curl -X POST https://YOUR_HOST/v1/search \
@@ -32,16 +45,9 @@ curl -X POST https://YOUR_HOST/v1/search \
     "relevance_mode": "balanced",
     "extract_content": true,
     "max_content_results": 5,
-    "boost_domains": ["arxiv.org", "openai.com", "deepmind.google"]
+    "boost_domains": ["arxiv.org", "openai.com"]
   }'
 ```
-
-## Agent integration (NallyHermes)
-
-- Prefer items in `context` (passage-selected).
-- Prefer `extracted_content` when `extraction_status` is `success`.
-- Preserve title + URL for citations.
-- Defaults (`exclude_video`, `relevance_mode: balanced`) are tuned for the agent.
 
 ## Other endpoints
 
@@ -52,10 +58,9 @@ curl -X POST https://YOUR_HOST/v1/search \
 
 ## Deploy
 
-Single container (FastAPI + SearXNG loopback). Set `API_KEY`. Optional: `LIGHTPANDA_ENABLED=true` for JS-rendered short pages.
-
 ```bash
 cp .env.example .env
+# Set API_KEY, optional TAVILY_API_KEY and EXA_API_KEY
 docker compose up --build -d
 ```
 
