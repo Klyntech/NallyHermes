@@ -6,28 +6,44 @@ export SEARXNG_BIND_ADDRESS=127.0.0.1
 export GRANIAN_HOST=127.0.0.1
 export SEARXNG_LIMITER=false
 
-# Generate a per-container secret unless Render supplies one.
 if [ -z "${SEARXNG_SECRET:-}" ]; then
     SEARXNG_SECRET=$(/opt/api-venv/bin/python -c 'import secrets; print(secrets.token_urlsafe(48))')
     export SEARXNG_SECRET
 fi
 
-# SearXNG imports its package relative to /usr/local/searxng.
-cd /usr/local/searxng
-/usr/local/searxng/entrypoint.sh &
-SEARXNG_PID=$!
+SEARXNG_PID=
 API_PID=
 
 stop_children() {
     if [ -n "${API_PID:-}" ]; then
         kill -TERM "$API_PID" 2>/dev/null || true
     fi
-    kill -TERM "$SEARXNG_PID" 2>/dev/null || true
+    if [ -n "${SEARXNG_PID:-}" ]; then
+        kill -TERM "$SEARXNG_PID" 2>/dev/null || true
+    fi
 }
-
 trap stop_children INT TERM
 
-# Do not report the container ready until the local search backend responds.
+start_searxng() {
+    cd /usr/local/searxng || return 1
+    if [ -x /usr/local/searxng/entrypoint.sh ]; then
+        /usr/local/searxng/entrypoint.sh &
+        SEARXNG_PID=$!
+        return 0
+    fi
+    if [ -x /usr/local/searxng/.venv/bin/python ]; then
+        /usr/local/searxng/.venv/bin/python -m searx.webapp &
+        SEARXNG_PID=$!
+        return 0
+    fi
+    echo "No SearXNG entrypoint found" >&2
+    return 1
+}
+
+if ! start_searxng; then
+    exit 1
+fi
+
 ready=0
 attempt=0
 while [ "$attempt" -lt 60 ]; do
