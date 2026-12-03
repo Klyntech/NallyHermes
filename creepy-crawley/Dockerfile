@@ -43,7 +43,14 @@ COPY app ./app
 COPY start.sh /usr/local/bin/start-nally.sh
 RUN chmod 0755 /usr/local/bin/start-nally.sh
 
-ENV SEARXNG_PORT=8080 \
+# The SearXNG entrypoint is copied from the official image, so the source
+# image's ENV metadata is not inherited. Keep its required path variables
+# explicit; entrypoint.sh uses them with `set -u`.
+ENV __SEARXNG_VERSION="embedded" \
+    __SEARXNG_CONFIG_PATH="/etc/searxng" \
+    __SEARXNG_DATA_PATH="/var/cache/searxng" \
+    __SEARXNG_SETTINGS_PATH="/etc/searxng/settings.yml" \
+    SEARXNG_PORT=8080 \
     SEARXNG_BIND_ADDRESS=127.0.0.1 \
     GRANIAN_HOST=127.0.0.1 \
     LIGHTPANDA_BIN=/usr/local/bin/lightpanda \
