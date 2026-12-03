@@ -3,6 +3,13 @@
 All notable changes to **Nally Creepy Crawley** are documented here.  
 Dates are UTC commit days on branch `NallyCreepyCrawley`.
 
+## [0.6.4] — 2026-12-03
+
+### Fixed
+- Added the `tomli` backport and a `tomllib` compatibility shim so SearXNG's
+  bot-detection configuration loads on the Playwright Jammy image's Python
+  3.10 runtime.
+
 ## [0.6.3] — 2026-12-03
 
 ### Fixed

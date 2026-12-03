@@ -38,6 +38,7 @@ RUN pip install --no-cache-dir --upgrade pip \
 COPY --from=searxng_src /usr/local/searxng/searx /usr/local/searxng/searx
 COPY --from=searxng_src /usr/local/searxng/entrypoint.sh /usr/local/searxng/entrypoint.sh
 COPY --from=searxng_src /usr/local/searxng/settings.template.yml /usr/local/searxng/settings.template.yml
+COPY searxng/tomllib.py /usr/local/searxng/tomllib.py
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl libxml2 libxslt1.1 \
