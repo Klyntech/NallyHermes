@@ -23,12 +23,14 @@ from .crawler import (
     _metrics as crawler_metrics,
 )
 from .models import (
+    BrowseSessionRequest,
     CrawlRequest,
     ScrapeRequest,
     SearchRequest,
     SearchResponse,
     SearchResult,
 )
+from .browser import browser_enabled, run_browse_session
 from .providers import multi_provider_search
 from .ranking import (
     VIDEO_HOST_MARKERS,
@@ -48,7 +50,7 @@ app = FastAPI(
         "Private, self-hosted search, scraping, and bounded site crawling API "
         "backed by SearXNG. Primary search/web provider for NallyHermes."
     ),
-    version="0.5.0",
+    version="0.6.0",
 )
 
 PAGE_FETCH_TIMEOUT = 10.0
@@ -241,7 +243,38 @@ async def crawl(payload: CrawlRequest) -> dict:
 
 @app.get("/metrics", dependencies=[Depends(require_api_key)])
 async def metrics() -> dict:
-    return {"service": "nally-creepy-crawley", "version": "0.5.0", "metrics": metrics_snapshot()}
+    return {"service": "nally-creepy-crawley", "version": "0.6.0", "metrics": metrics_snapshot()}
+
+
+
+@app.get("/")
+async def root() -> dict:
+    return {
+        "service": "nally-creepy-crawley",
+        "version": "0.6.0",
+        "docs": "/docs",
+        "health": "/health",
+        "browser": browser_enabled(),
+    }
+
+
+@app.post("/v1/browse", dependencies=[Depends(require_api_key)])
+async def browse(payload: BrowseSessionRequest) -> dict:
+    """Bounded Playwright session: goto, click, type, tabs, extract, screenshot."""
+    if not browser_enabled():
+        raise HTTPException(
+            status_code=503,
+            detail="Playwright browser disabled. Set PLAYWRIGHT_ENABLED=true on the service.",
+        )
+    try:
+        actions = [action.model_dump(exclude_none=True) for action in payload.actions]
+        return await run_browse_session(actions, allow_evaluate=payload.allow_evaluate)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)[:240]) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)[:240]) from exc
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=502, detail=f"Browser session failed: {str(exc)[:200]}") from exc
 
 
 @app.get("/health")
@@ -258,7 +291,8 @@ async def health() -> dict:
         "status": "ok" if search_status == "ok" else "degraded",
         "search_backend": search_status,
         "crawler": "available",
-        "version": "0.5.0",
+        "browser": browser_enabled(),
+        "version": "0.6.0",
     }
 
 
@@ -329,7 +363,7 @@ async def search(payload: SearchRequest) -> SearchResponse:
             timeout=timeout,
             limits=limits,
             follow_redirects=False,
-            headers={"User-Agent": "NallyCreepyCrawley/0.5 (+page text extraction)"},
+            headers={"User-Agent": "NallyCreepyCrawley/0.6 (+page text extraction)"},
         ) as client:
             await asyncio.gather(*(enrich_result(result, client, semaphore) for result in selected))
 
