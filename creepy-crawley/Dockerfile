@@ -1,4 +1,10 @@
-# Download the official x86-64 Lightpanda headless browser in a build stage.
+# =============================================================================
+# Nally Creepy Crawley
+# SearXNG (official image) + FastAPI/Playwright (Debian Playwright image)
+# =============================================================================
+
+FROM searxng/searxng:latest AS searxng_src
+
 FROM ubuntu:24.04 AS lightpanda
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl \
@@ -8,58 +14,46 @@ RUN apt-get update \
        -o /usr/local/bin/lightpanda \
     && chmod 0755 /usr/local/bin/lightpanda
 
-FROM searxng/searxng:latest
+# Debian/Ubuntu Playwright base: compilers, Chromium, matching Python
+FROM mcr.microsoft.com/playwright/python:v1.48.0-jammy
 USER root
-WORKDIR /app
 
+# Optional Lightpanda binary
 COPY --from=lightpanda /usr/local/bin/lightpanda /usr/local/bin/lightpanda
 
-# Build tools required to compile greenlet (Playwright dependency) on Python 3.14.
-# Playwright's --with-deps installs Chromium runtime libraries.
+# API virtualenv on this image's Python (has wheels + can build greenlet)
+WORKDIR /app
 COPY requirements.txt /app/requirements.txt
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends \
-        build-essential \
-        g++ \
-        gcc \
-        make \
-        python3-dev \
-        ca-certificates \
-        curl \
-        libnss3 \
-        libnspr4 \
-        libatk1.0-0 \
-        libatk-bridge2.0-0 \
-        libcups2 \
-        libdrm2 \
-        libxkbcommon0 \
-        libxcomposite1 \
-        libxdamage1 \
-        libxfixes3 \
-        libxrandr2 \
-        libgbm1 \
-        libasound2 \
-        libpango-1.0-0 \
-        libcairo2 \
-    && /usr/local/searxng/.venv/bin/python -m venv /opt/api-venv \
+RUN python -m venv /opt/api-venv \
     && /opt/api-venv/bin/pip install --no-cache-dir --upgrade pip \
     && /opt/api-venv/bin/pip install --no-cache-dir -r /app/requirements.txt \
-    && /opt/api-venv/bin/playwright install chromium \
-    && apt-get purge -y --auto-remove build-essential g++ gcc make python3-dev \
-    && rm -rf /var/lib/apt/lists/* /root/.cache/pip
+    && /opt/api-venv/bin/playwright install chromium
 
-COPY app ./app
+# Copy SearXNG tree from official image. Runtime libs from Void may be missing;
+# we also need a way to start SearXNG. Prefer the embedded entrypoint if dynamic
+# linker allows; otherwise start.py fallback is attempted in start.sh.
+COPY --from=searxng_src /usr/local/searxng /usr/local/searxng
+
+# Minimal runtime deps sometimes required by copied searxng bits (best-effort)
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        ca-certificates \
+        curl \
+        libxml2 \
+        libxslt1.1 \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN mkdir -p /etc/searxng /var/cache/searxng
 COPY searxng/settings.yml /etc/searxng/settings.yml
 COPY searxng/limiter.toml /etc/searxng/limiter.toml
+COPY app ./app
 COPY start.sh /usr/local/bin/start-nally.sh
-
 RUN chmod 0755 /usr/local/bin/start-nally.sh
 
-# Lightpanda remains available; Playwright is the primary agent browser (opt-in).
-ENV GRANIAN_WORKERS=1 \
-    GRANIAN_BLOCKING_THREADS=2 \
+ENV PATH="/opt/api-venv/bin:/usr/local/searxng/.venv/bin:$PATH" \
     SEARXNG_PORT=8080 \
     SEARXNG_BIND_ADDRESS=127.0.0.1 \
+    GRANIAN_HOST=127.0.0.1 \
     LIGHTPANDA_BIN=/usr/local/bin/lightpanda \
     LIGHTPANDA_ENABLED=false \
     LIGHTPANDA_WAIT_MS=1000 \
