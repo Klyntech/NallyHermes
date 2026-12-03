@@ -3,6 +3,19 @@
 All notable changes to **Nally Creepy Crawley** are documented here.  
 Dates are UTC commit days on branch `NallyCreepyCrawley`.
 
+## [0.6.8] — 2026-12-03
+
+### Fixed
+- Capped Granian's blocking thread pool at four threads and disabled
+  unsupported WSGI websockets to avoid excessive-thread warnings.
+- Added proxy headers to the internal SearXNG health probe so bot-detection
+  does not report missing client-IP headers during readiness checks.
+- Added the `PySocks` optional dependency for clean urllib3 startup behavior.
+
+### Notes
+- Optional `ahmia` and `torch` engine registration messages remain non-fatal;
+  both engines are disabled and are not used by the service.
+
 ## [0.6.7] — 2026-12-03
 
 ### Fixed

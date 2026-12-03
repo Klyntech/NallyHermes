@@ -5,6 +5,10 @@ export SEARXNG_PORT=8080
 export SEARXNG_BIND_ADDRESS=127.0.0.1
 export GRANIAN_INTERFACE=wsgi
 export GRANIAN_HOST=127.0.0.1
+export GRANIAN_BLOCKING_THREADS=4
+export GRANIAN_BLOCKING_THREADS_IDLE_TIMEOUT=5m
+export GRANIAN_WORKERS_KILL_TIMEOUT=30s
+export GRANIAN_WEBSOCKETS=false
 export SEARXNG_LIMITER=false
 export PYTHONPATH="/usr/local/searxng${PYTHONPATH:+:$PYTHONPATH}"
 
@@ -59,7 +63,7 @@ fi
 ready=0
 attempt=0
 while [ "$attempt" -lt 60 ]; do
-    if "$PYTHON_BIN" -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=1)" >/dev/null 2>&1; then
+    if "$PYTHON_BIN" -c "import urllib.request; request = urllib.request.Request('http://127.0.0.1:8080/healthz', headers={'X-Forwarded-For': '127.0.0.1', 'X-Real-IP': '127.0.0.1'}); urllib.request.urlopen(request, timeout=1)" >/dev/null 2>&1; then
         ready=1
         break
     fi

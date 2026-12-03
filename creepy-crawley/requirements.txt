@@ -5,3 +5,4 @@ pydantic-settings>=2.4,<3.0
 trafilatura>=2.0,<3.0
 pypdf>=5.0,<7.0
 playwright>=1.40,<1.50
+PySocks>=1.7,<2.0
