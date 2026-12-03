@@ -20,6 +20,14 @@ class Settings(BaseSettings):
         default=20,
         validation_alias="MAX_RESULTS_LIMIT",
     )
+    search_cache_ttl_seconds: int = Field(
+        default=180,
+        validation_alias="SEARCH_CACHE_TTL_SECONDS",
+    )
+    search_cache_max_items: int = Field(
+        default=64,
+        validation_alias="SEARCH_CACHE_MAX_ITEMS",
+    )
 
     model_config = SettingsConfigDict(
         env_file=(".env", ".environment"),
