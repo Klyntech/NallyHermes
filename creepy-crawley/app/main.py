@@ -29,6 +29,7 @@ from .models import (
     SearchResponse,
     SearchResult,
 )
+from .providers import multi_provider_search
 from .ranking import (
     VIDEO_HOST_MARKERS,
     build_context,
@@ -47,7 +48,7 @@ app = FastAPI(
         "Private, self-hosted search, scraping, and bounded site crawling API "
         "backed by SearXNG. Primary search/web provider for NallyHermes."
     ),
-    version="0.4.0",
+    version="0.5.0",
 )
 
 PAGE_FETCH_TIMEOUT = 10.0
@@ -140,27 +141,6 @@ async def store_cached_search(key: str, value: dict) -> None:
         crawler_metrics["search_cache_stores"] += 1
 
 
-async def searxng_search(
-    client: httpx.AsyncClient,
-    query: str,
-    topic: str,
-    time_range: str | None,
-    language: str | None,
-    limit: int,
-) -> list[dict]:
-    settings = get_settings()
-    params: dict[str, str | int] = {
-        "q": query,
-        "format": "json",
-        "categories": "news" if topic == "news" else "general",
-        "language": language or "all",
-    }
-    if time_range:
-        params["time_range"] = time_range
-    response = await client.get(f"{settings.searxng_url.rstrip('/')}/search", params=params)
-    response.raise_for_status()
-    data = response.json()
-    return list(data.get("results") or [])[: max(limit * 3, limit)]
 
 
 def normalize_searxng_items(
@@ -189,14 +169,20 @@ def normalize_searxng_items(
             continue
         seen_urls.add(normalized_key)
         try:
+            score_raw = item.get("score")
+            try:
+                score_val = float(score_raw) if score_raw is not None else None
+            except (TypeError, ValueError):
+                score_val = None
             normalized.append(
                 SearchResult(
                     title=title,
                     url=raw_url,
                     content=(item.get("content") or item.get("snippet") or "").strip(),
-                    score=float(item["score"]) if item.get("score") is not None else None,
+                    score=score_val,
                     published_date=item.get("publishedDate") or item.get("published_date"),
                     is_video=is_video_url(raw_url),
+                    provider=item.get("provider"),
                 )
             )
         except (TypeError, ValueError):
@@ -255,7 +241,7 @@ async def crawl(payload: CrawlRequest) -> dict:
 
 @app.get("/metrics", dependencies=[Depends(require_api_key)])
 async def metrics() -> dict:
-    return {"service": "nally-creepy-crawley", "version": "0.4.0", "metrics": metrics_snapshot()}
+    return {"service": "nally-creepy-crawley", "version": "0.5.0", "metrics": metrics_snapshot()}
 
 
 @app.get("/health")
@@ -272,7 +258,7 @@ async def health() -> dict:
         "status": "ok" if search_status == "ok" else "degraded",
         "search_backend": search_status,
         "crawler": "available",
-        "version": "0.4.0",
+        "version": "0.5.0",
     }
 
 
@@ -291,21 +277,26 @@ async def search(payload: SearchRequest) -> SearchResponse:
 
     queries = expand_research_queries(payload.query) if payload.research_mode else [payload.query]
     collected_items: list[dict] = []
+    providers_used: list[str] = []
 
     try:
         async with httpx.AsyncClient(timeout=settings.request_timeout_seconds, follow_redirects=True) as client:
             for q in queries:
-                try:
-                    items = await searxng_search(
-                        client, q, payload.topic, payload.time_range, payload.language, limit
-                    )
-                    collected_items.extend(items)
-                except httpx.TimeoutException:
-                    if not collected_items:
-                        raise
-                except (httpx.HTTPError, ValueError):
-                    if not collected_items:
-                        raise
+                items, used = await multi_provider_search(
+                    client,
+                    settings,
+                    q,
+                    topic=payload.topic,
+                    time_range=payload.time_range,
+                    language=payload.language,
+                    include_domains=payload.include_domains,
+                    exclude_domains=payload.exclude_domains,
+                    limit=limit,
+                )
+                collected_items.extend(items)
+                for name in used:
+                    if name not in providers_used:
+                        providers_used.append(name)
     except httpx.TimeoutException as exc:
         raise HTTPException(status_code=504, detail="Search backend timed out") from exc
     except (httpx.HTTPError, ValueError) as exc:
@@ -338,7 +329,7 @@ async def search(payload: SearchRequest) -> SearchResponse:
             timeout=timeout,
             limits=limits,
             follow_redirects=False,
-            headers={"User-Agent": "NallyCreepyCrawley/0.4 (+page text extraction)"},
+            headers={"User-Agent": "NallyCreepyCrawley/0.5 (+page text extraction)"},
         ) as client:
             await asyncio.gather(*(enrich_result(result, client, semaphore) for result in selected))
 
@@ -358,6 +349,7 @@ async def search(payload: SearchRequest) -> SearchResponse:
         response_time=round(time.perf_counter() - started, 3),
         research_queries=queries if payload.research_mode else [],
         cache_hit=False,
+        providers_used=providers_used,
     )
     # Avoid caching empty responses so transient backend failures recover quickly.
     if normalized:
