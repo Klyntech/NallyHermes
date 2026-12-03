@@ -143,7 +143,7 @@ async def _create_session() -> BrowserSession:
     browser = await _ensure_browser()
     now = time.time()
     context = await browser.new_context(
-        user_agent="NallyCreepyCrawley/0.6 (+bounded playwright agent browser)",
+        user_agent="NallyCreepyCrawley/0.6.9 (+bounded playwright agent browser)",
         viewport={"width": 1280, "height": 720},
         java_script_enabled=True,
         ignore_https_errors=False,
