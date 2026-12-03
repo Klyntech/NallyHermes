@@ -3,7 +3,6 @@ use_default_settings: true
 general:
   debug: false
   instance_name: "Nally Creepy Crawley Search"
-  # Required by wikipedia / wikidata / OSM engines in recent SearXNG
   contact_url: "https://github.com/Klyntech/NallyHermes"
 
 server:
@@ -17,6 +16,3 @@ search:
   formats:
     - html
     - json
-
-# Do not override engine schemas here — incomplete entries break loading
-# (e.g. invidious without engine field). Video filtering is handled in the API.
