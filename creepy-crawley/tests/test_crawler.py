@@ -1,4 +1,13 @@
-from app.crawler import PageParser, canonical_url, domain_allowed, normalize_url
+from app.crawler import (
+    PageParser,
+    canonical_url,
+    domain_allowed,
+    is_trusted_text_host,
+    normalize_url,
+    page_byte_limit,
+    MAX_PAGE_BYTES,
+    MAX_PAGE_BYTES_TRUSTED,
+)
 
 
 def test_normalize_url_removes_fragment_and_rejects_bad_schemes():
@@ -45,3 +54,9 @@ def test_lightpanda_command_is_local_and_bounded(monkeypatch):
     assert command[1:5] == ["fetch", "--obey-robots", "--dump", "html"]
     assert command[5:7] == ["--wait-ms", "5000"]
     assert command[-1] == "https://example.com/"
+
+
+def test_trusted_hosts_get_higher_byte_limit():
+    assert is_trusted_text_host("https://en.wikipedia.org/wiki/AI")
+    assert page_byte_limit("https://en.wikipedia.org/wiki/AI") == MAX_PAGE_BYTES_TRUSTED
+    assert page_byte_limit("https://random-blog.example") == MAX_PAGE_BYTES
