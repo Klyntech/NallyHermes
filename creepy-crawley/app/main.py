@@ -30,6 +30,7 @@ from .models import (
     SearchResponse,
     SearchResult,
 )
+from .agent_manual import agent_manual
 from .browser import browser_enabled, close_browse_sessions, run_browse_session
 from .providers import multi_provider_search
 from .ranking import (
@@ -47,11 +48,18 @@ bearer_scheme = HTTPBearer(auto_error=False)
 app = FastAPI(
     title="Nally Creepy Crawley",
     description=(
-        "Private, self-hosted search, scraping, and bounded site crawling API "
-        "backed by SearXNG. Primary search/web provider for NallyHermes."
+        "Primary search/web tool provider for NallyHermes agents.\n\n"
+        "What this is: hybrid web search (SearXNG + Tavily + Exa), page extraction, "
+        "bounded crawl, and optional Playwright browser automation.\n\n"
+        "What this is not: an answer engine. Responses are source material only "
+        "(context passages, snippets, extracted text). The agent must compose answers.\n\n"
+        "Auth: Authorization: Bearer <API_KEY> on /v1/* and /metrics.\n\n"
+        "Start here: GET /v1/agent-manual (JSON tool manual) or GET /docs (OpenAPI UI)."
     ),
-    version="0.6.9",
+    version="0.7.0",
+    contact={"name": "NallyHermes / Creepy Crawley", "url": "https://github.com/Klyntech/NallyHermes"},
 )
+
 
 
 @app.on_event("shutdown")
@@ -199,7 +207,13 @@ def normalize_searxng_items(
     return normalized
 
 
-@app.post("/v1/scrape", dependencies=[Depends(require_api_key)])
+@app.post(
+    "/v1/scrape",
+    dependencies=[Depends(require_api_key)],
+    summary="Extract text from one URL",
+    response_description="Extracted page title/content/metadata",
+    tags=["extract"],
+)
 async def scrape(payload: ScrapeRequest) -> dict:
     try:
         page = await scrape_url(str(payload.url))
@@ -219,7 +233,12 @@ async def scrape(payload: ScrapeRequest) -> dict:
     }
 
 
-@app.post("/v1/crawl", dependencies=[Depends(require_api_key)])
+@app.post(
+    "/v1/crawl",
+    dependencies=[Depends(require_api_key)],
+    summary="Bounded same-host crawl",
+    tags=["extract"],
+)
 async def crawl(payload: CrawlRequest) -> dict:
     try:
         pages = await crawl_site(
@@ -248,7 +267,7 @@ async def crawl(payload: CrawlRequest) -> dict:
 
 @app.get("/metrics", dependencies=[Depends(require_api_key)])
 async def metrics() -> dict:
-    return {"service": "nally-creepy-crawley", "version": "0.6.9", "metrics": metrics_snapshot()}
+    return {"service": "nally-creepy-crawley", "version": "0.7.0", "metrics": metrics_snapshot()}
 
 
 
@@ -256,14 +275,22 @@ async def metrics() -> dict:
 async def root() -> dict:
     return {
         "service": "nally-creepy-crawley",
-        "version": "0.6.9",
+        "version": "0.7.0",
         "docs": "/docs",
+        "openapi": "/openapi.json",
+        "agent_manual": "/v1/agent-manual",
         "health": "/health",
         "browser": browser_enabled(),
+        "purpose": "Hybrid search + extract + bounded browser for NallyHermes. Source material only.",
     }
 
 
-@app.post("/v1/browse", dependencies=[Depends(require_api_key)])
+@app.post(
+    "/v1/browse",
+    dependencies=[Depends(require_api_key)],
+    summary="Playwright actions: goto/click/type/tabs/extract",
+    tags=["browser"],
+)
 async def browse(payload: BrowseSessionRequest) -> dict:
     """Bounded Playwright session with six-hour tab persistence via session_id."""
     if not browser_enabled():
@@ -301,11 +328,18 @@ async def health() -> dict:
         "search_backend": search_status,
         "crawler": "available",
         "browser": browser_enabled(),
-        "version": "0.6.9",
+        "version": "0.7.0",
     }
 
 
-@app.post("/v1/search", response_model=SearchResponse, dependencies=[Depends(require_api_key)])
+@app.post(
+    "/v1/search",
+    response_model=SearchResponse,
+    dependencies=[Depends(require_api_key)],
+    summary="Hybrid web search for agents",
+    response_description="Ranked sources + packed context passages (not an answer)",
+    tags=["search"],
+)
 async def search(payload: SearchRequest) -> SearchResponse:
     settings = get_settings()
     limit = min(payload.max_results, settings.max_results_limit)
@@ -372,7 +406,7 @@ async def search(payload: SearchRequest) -> SearchResponse:
             timeout=timeout,
             limits=limits,
             follow_redirects=False,
-            headers={"User-Agent": "NallyCreepyCrawley/0.6.9 (+page text extraction)"},
+            headers={"User-Agent": "NallyCreepyCrawley/0.7.0 (+page text extraction)"},
         ) as client:
             await asyncio.gather(*(enrich_result(result, client, semaphore) for result in selected))
 
