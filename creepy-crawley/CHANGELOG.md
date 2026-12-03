@@ -3,6 +3,13 @@
 All notable changes to **Nally Creepy Crawley** are documented here.  
 Dates are UTC commit days on branch `NallyCreepyCrawley`.
 
+## [0.6.7] — 2026-12-03
+
+### Fixed
+- Forced Granian's `wsgi` interface for the Flask-based SearXNG application;
+  the default RSGI interface passed `RSGIHTTPScope` objects to Flask and
+  prevented the health check from becoming ready.
+
 ## [0.6.6] — 2026-12-03
 
 ### Fixed

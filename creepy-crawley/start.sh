@@ -3,6 +3,7 @@ set -u
 
 export SEARXNG_PORT=8080
 export SEARXNG_BIND_ADDRESS=127.0.0.1
+export GRANIAN_INTERFACE=wsgi
 export GRANIAN_HOST=127.0.0.1
 export SEARXNG_LIMITER=false
 export PYTHONPATH="/usr/local/searxng${PYTHONPATH:+:$PYTHONPATH}"

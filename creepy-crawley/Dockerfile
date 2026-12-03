@@ -66,6 +66,7 @@ ENV __SEARXNG_VERSION="embedded" \
     PYTHONPATH="/usr/local/searxng" \
     SEARXNG_PORT=8080 \
     SEARXNG_BIND_ADDRESS=127.0.0.1 \
+    GRANIAN_INTERFACE=wsgi \
     GRANIAN_HOST=127.0.0.1 \
     LIGHTPANDA_BIN=/usr/local/bin/lightpanda \
     LIGHTPANDA_ENABLED=false \
