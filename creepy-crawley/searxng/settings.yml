@@ -15,9 +15,11 @@ search:
   formats:
     - html
     - json
+  # Prefer non-video categories when engines support it
+  default_doi_resolver: "oadoi.org"
 
-# Prefer text-first engines. Video engines are disabled so general
-# queries stop flooding the agent with YouTube/Vimeo results.
+# Demote video engines without hard-disabling unknown names that can break startup.
+# Hard filtering of video hosts is handled in the API layer (exclude_video / prefer_text).
 engines:
   - name: youtube
     disabled: true
@@ -25,17 +27,5 @@ engines:
     disabled: true
   - name: dailymotion
     disabled: true
-  - name: google videos
-    disabled: true
-  - name: bing videos
-    disabled: true
-  - name: duckduckgo videos
-    disabled: true
   - name: invidious
-    disabled: true
-  - name: peertube
-    disabled: true
-  - name: media.ccc.de
-    disabled: true
-  - name: sepiasearch
     disabled: true
