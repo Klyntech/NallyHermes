@@ -50,7 +50,7 @@ app = FastAPI(
         "Private, self-hosted search, scraping, and bounded site crawling API "
         "backed by SearXNG. Primary search/web provider for NallyHermes."
     ),
-    version="0.6.0",
+    version="0.6.9",
 )
 
 
@@ -248,7 +248,7 @@ async def crawl(payload: CrawlRequest) -> dict:
 
 @app.get("/metrics", dependencies=[Depends(require_api_key)])
 async def metrics() -> dict:
-    return {"service": "nally-creepy-crawley", "version": "0.6.0", "metrics": metrics_snapshot()}
+    return {"service": "nally-creepy-crawley", "version": "0.6.9", "metrics": metrics_snapshot()}
 
 
 
@@ -256,7 +256,7 @@ async def metrics() -> dict:
 async def root() -> dict:
     return {
         "service": "nally-creepy-crawley",
-        "version": "0.6.0",
+        "version": "0.6.9",
         "docs": "/docs",
         "health": "/health",
         "browser": browser_enabled(),
@@ -301,7 +301,7 @@ async def health() -> dict:
         "search_backend": search_status,
         "crawler": "available",
         "browser": browser_enabled(),
-        "version": "0.6.0",
+        "version": "0.6.9",
     }
 
 
@@ -372,7 +372,7 @@ async def search(payload: SearchRequest) -> SearchResponse:
             timeout=timeout,
             limits=limits,
             follow_redirects=False,
-            headers={"User-Agent": "NallyCreepyCrawley/0.6 (+page text extraction)"},
+            headers={"User-Agent": "NallyCreepyCrawley/0.6.9 (+page text extraction)"},
         ) as client:
             await asyncio.gather(*(enrich_result(result, client, semaphore) for result in selected))
 
