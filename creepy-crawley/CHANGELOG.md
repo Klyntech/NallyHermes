@@ -3,6 +3,13 @@
 All notable changes to **Nally Creepy Crawley** are documented here.  
 Dates are UTC commit days on branch `NallyCreepyCrawley`.
 
+## [0.6.5] — 2026-12-03
+
+### Fixed
+- Added a Python 3.10 `typing` compatibility shim for SearXNG's use of
+  `typing.NotRequired` and `typing.Required`, which are native only in Python
+  3.11 and newer.
+
 ## [0.6.4] — 2026-12-03
 
 ### Fixed
