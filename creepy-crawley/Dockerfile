@@ -1,6 +1,7 @@
 # =============================================================================
 # Nally Creepy Crawley
-# SearXNG (official image) + FastAPI/Playwright (Debian Playwright image)
+# FastAPI + Playwright on official Playwright Python image (Ubuntu jammy)
+# SearXNG copied from official image for loopback search
 # =============================================================================
 
 FROM searxng/searxng:latest AS searxng_src
@@ -14,44 +15,35 @@ RUN apt-get update \
        -o /usr/local/bin/lightpanda \
     && chmod 0755 /usr/local/bin/lightpanda
 
-# Debian/Ubuntu Playwright base: compilers, Chromium, matching Python
 FROM mcr.microsoft.com/playwright/python:v1.48.0-jammy
 USER root
 
-# Optional Lightpanda binary
 COPY --from=lightpanda /usr/local/bin/lightpanda /usr/local/bin/lightpanda
 
-# API virtualenv on this image's Python (has wheels + can build greenlet)
 WORKDIR /app
 COPY requirements.txt /app/requirements.txt
-RUN python -m venv /opt/api-venv \
-    && /opt/api-venv/bin/pip install --no-cache-dir --upgrade pip \
-    && /opt/api-venv/bin/pip install --no-cache-dir -r /app/requirements.txt \
-    && /opt/api-venv/bin/playwright install chromium
 
-# Copy SearXNG tree from official image. Runtime libs from Void may be missing;
-# we also need a way to start SearXNG. Prefer the embedded entrypoint if dynamic
-# linker allows; otherwise start.py fallback is attempted in start.sh.
+# This image ships Python + pip but not ensurepip/venv. Install API deps
+# system-wide into /usr/local and reuse the preinstalled Chromium.
+RUN pip install --no-cache-dir --upgrade pip \
+    && pip install --no-cache-dir -r /app/requirements.txt \
+    && playwright install chromium
+
+# SearXNG application tree (search backend)
 COPY --from=searxng_src /usr/local/searxng /usr/local/searxng
 
-# Minimal runtime deps sometimes required by copied searxng bits (best-effort)
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends \
-        ca-certificates \
-        curl \
-        libxml2 \
-        libxslt1.1 \
-    && rm -rf /var/lib/apt/lists/*
+    && apt-get install -y --no-install-recommends ca-certificates curl libxml2 libxslt1.1 \
+    && rm -rf /var/lib/apt/lists/* \
+    && mkdir -p /etc/searxng /var/cache/searxng
 
-RUN mkdir -p /etc/searxng /var/cache/searxng
 COPY searxng/settings.yml /etc/searxng/settings.yml
 COPY searxng/limiter.toml /etc/searxng/limiter.toml
 COPY app ./app
 COPY start.sh /usr/local/bin/start-nally.sh
 RUN chmod 0755 /usr/local/bin/start-nally.sh
 
-ENV PATH="/opt/api-venv/bin:/usr/local/searxng/.venv/bin:$PATH" \
-    SEARXNG_PORT=8080 \
+ENV SEARXNG_PORT=8080 \
     SEARXNG_BIND_ADDRESS=127.0.0.1 \
     GRANIAN_HOST=127.0.0.1 \
     LIGHTPANDA_BIN=/usr/local/bin/lightpanda \
