@@ -3,6 +3,21 @@
 All notable changes to **Nally Creepy Crawley** are documented here.  
 Dates are UTC commit days on branch `NallyCreepyCrawley`.
 
+## [0.6.1] — 2026-12-03
+
+### Fixed
+- Restored the SearXNG entrypoint environment variables that are lost when
+  the official SearXNG filesystem is copied into the Playwright image.
+  This prevents startup failures caused by unset `__SEARXNG_VERSION` and
+  `__SEARXNG_CONFIG_PATH` variables.
+
+### Verification
+- Active Render service: `https://nallycreepycrawley.onrender.com`
+  (`NICKEL_SEARCH_URL`), verified with authenticated `GET /health` and
+  `POST /v1/search` requests; both returned HTTP 200.
+- `https://creepcrawley.onrender.com` returned HTTP 404 and is not currently
+  serving this API.
+
 ## [0.6.0] — 2026-12-03
 
 ### Added
