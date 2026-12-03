@@ -3,9 +3,31 @@
 Private self-hosted **search + extract + bounded browser** API for **NallyHermes**.  
 Returns source material only — no LLM-generated answers.
 
-**Current version: 0.6.9**
+**Current version: 0.7.0**
 
 ---
+
+## For agents (start here)
+
+Models should not guess the API. Use:
+
+| Resource | URL |
+|----------|-----|
+| **JSON tool manual** | `GET /v1/agent-manual` |
+| **OpenAPI schema** | `GET /openapi.json` |
+| **Interactive docs** | `GET /docs` |
+
+Recommended agent workflow:
+
+1. `POST /v1/search` → read `context[]` first, then `results[]`
+2. `POST /v1/scrape` when you already have a URL
+3. `POST /v1/browse` only for JS / multi-step UI (needs `PLAYWRIGHT_ENABLED`)
+4. Always cite `title` + `url`; never treat the API response as a final answer
+
+Auth: `Authorization: Bearer <API_KEY>` on all `/v1/*` routes.
+
+---
+
 
 ## Features
 
