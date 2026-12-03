@@ -1,4 +1,4 @@
-from app.main import domain_matches
+from app.ranking import domain_matches
 
 
 def test_matches_exact_domain():
