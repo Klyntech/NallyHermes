@@ -1,3 +1,12 @@
+## [0.6.10] — 2026-12-03
+
+### Added
+- **Google** search provider (organic results) via **Serper** (`SERPER_API_KEY`) or **Google Programmable Search** (`GOOGLE_CSE_API_KEY` + `GOOGLE_CSE_CX`).
+- Default `SEARCH_PROVIDERS` includes `google` (skipped automatically when no key is set).
+
+### Changed
+- In-app version string aligned to **0.6.9** (health/metrics/root).
+
 # Changelog
 
 All notable changes to **Nally Creepy Crawley** are documented here.  
