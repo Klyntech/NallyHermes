@@ -31,11 +31,17 @@ RUN pip install --no-cache-dir --upgrade pip \
 
 # SearXNG application tree (search backend)
 COPY --from=searxng_src /usr/local/searxng /usr/local/searxng
+# Keep the runtime virtualenv explicit: the copied entrypoint invokes
+# /usr/local/searxng/.venv/bin/granian directly.
+COPY --from=searxng_src /usr/local/searxng/.venv /usr/local/searxng/.venv
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl libxml2 libxslt1.1 \
     && rm -rf /var/lib/apt/lists/* \
-    && mkdir -p /etc/searxng /var/cache/searxng
+    && mkdir -p /etc/searxng /var/cache/searxng \
+    && groupadd --system --gid 977 searxng \
+    && useradd --system --uid 977 --gid searxng --home-dir /usr/local/searxng --no-create-home searxng \
+    && test -x /usr/local/searxng/.venv/bin/granian
 
 COPY searxng/settings.yml /etc/searxng/settings.yml
 COPY searxng/limiter.toml /etc/searxng/limiter.toml

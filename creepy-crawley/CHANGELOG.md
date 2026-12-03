@@ -3,6 +3,14 @@
 All notable changes to **Nally Creepy Crawley** are documented here.  
 Dates are UTC commit days on branch `NallyCreepyCrawley`.
 
+## [0.6.2] — 2026-12-03
+
+### Fixed
+- Made the embedded SearXNG runtime self-contained by explicitly copying its
+  `.venv` and recreating the expected `searxng:searxng` runtime account.
+  This fixes startup failures where `granian` was missing and ownership checks
+  reported an invalid user in the Playwright-based final image.
+
 ## [0.6.1] — 2026-12-03
 
 ### Fixed
