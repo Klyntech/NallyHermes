@@ -321,3 +321,32 @@ export const oauthFlows = pgTable("oauth_flows", {
   exchangeConsumedAt: timestamp("exchange_consumed_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull()
 });
+
+
+/** Optional embedding row for a memory (native pgvector RAG). */
+export const memoryEmbeddings = pgTable("memory_embeddings", {
+  memoryId: uuid("memory_id").primaryKey().references(() => memories.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  /** JSON array of floats when pgvector extension is unavailable; vector column managed in SQL. */
+  embeddingJson: jsonb("embedding_json").$type<number[]>().notNull(),
+  model: text("model").notNull(),
+  dims: integer("dims").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull()
+}, (table) => [index("memory_embeddings_user_id_idx").on(table.userId)]);
+
+/** Chunked document passages for document RAG (separate from personal memory). */
+export const documentChunks = pgTable("document_chunks", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  documentId: uuid("document_id").notNull().references(() => academicDocuments.id, { onDelete: "cascade" }),
+  chunkIndex: integer("chunk_index").notNull(),
+  content: text("content").notNull(),
+  tokenEstimate: integer("token_estimate"),
+  embeddingJson: jsonb("embedding_json").$type<number[]>(),
+  model: text("model"),
+  dims: integer("dims"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull()
+}, (table) => [
+  index("document_chunks_user_doc_idx").on(table.userId, table.documentId),
+  index("document_chunks_user_id_idx").on(table.userId)
+]);
