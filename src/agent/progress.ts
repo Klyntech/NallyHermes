@@ -1,24 +1,18 @@
-export type ToolProgressEvent =
-  | { type: "tool_progress"; tool: "web_search"; stage: "search_start" | "approval_required"; queryCount?: number; depth?: string }
-  | { type: "tool_progress"; tool: "web_search"; stage: "search_complete"; resultCount: number }
-  | { type: "tool_progress"; tool: "fetch"; stage: "fetch_redirect" | "fetch_reading" }
-  | { type: "tool_progress"; tool: "file_io"; stage: "file_processing"; operation: string; path: string }
-  | { type: "tool_progress"; tool: "memory"; stage: "memory_indexing" | "memory_retrieving" }
-  | { type: "tool_progress"; tool: "github"; stage: "github_working" }
-  | { type: "tool_progress"; tool: "notion"; stage: "notion_working" }
-  | { type: "tool_progress"; tool: "gmail"; stage: "gmail_working" }
-  | { type: "tool_progress"; tool: "browse"; stage: "browse_running"; actionCount?: number }
-  | { type: "tool_progress"; tool: "bash"; stage: "command_running" }
-  /** Emitted by the universal mutation gate for any write-capable tool. */
-  | {
-      type: "tool_progress";
-      tool: string;
-      stage: "approval_required";
-      pending_id: string;
-      summary: string;
-      provider: string;
-      operation: string;
-    };
+export type ToolProgressEvent = {
+  type: "tool_progress";
+  tool: string;
+  stage: string;
+  queryCount?: number;
+  depth?: string;
+  resultCount?: number;
+  operation?: string;
+  path?: string;
+  actionCount?: number;
+  pending_id?: string;
+  summary?: string;
+  provider?: string;
+  [key: string]: unknown;
+};
 
 export type ToolProgressReporter = (event: ToolProgressEvent) => Promise<void> | void;
 
