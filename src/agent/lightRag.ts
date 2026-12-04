@@ -1,163 +1,74 @@
-import { config } from "../config.js";
+/**
+ * @deprecated LightRAG has been removed from the hot path.
+ * Nally uses native TypeScript RAG on Postgres (see nativeRag.ts).
+ * These exports remain as no-op / redirect shims so existing imports compile.
+ */
+import { db } from "../db/client.js";
+import { users } from "../db/schema.js";
+import { eq } from "drizzle-orm";
+import { diagnoseNativeMemory, retrieveMemories } from "./nativeRag.js";
 
-type LightRAGQueryResult = {
-  answer?: string;
-  response?: string;
-  data?: unknown;
-};
-
-function serviceHeaders(): Record<string, string> {
-  if (!config.LIGHTRAG_API_TOKEN) throw new Error("LIGHTRAG_API_TOKEN is required when LightRAG is enabled.");
-  return {
-    "content-type": "application/json",
-    authorization: `Bearer ${config.LIGHTRAG_API_TOKEN}`
-  };
+/** No-op: memory rows in Neon are the index. */
+export async function indexMemory(_telegramId: string, _memoryId: string, _content: string): Promise<boolean> {
+  return true;
 }
 
-function describeFetchFailure(cause: unknown, path: string, timeoutMs: number): string {
-  if (cause instanceof Error) {
-    const name = cause.name;
-    const message = cause.message || "unknown error";
-    if (name === "TimeoutError" || /aborted|timeout/i.test(message)) {
-      return `LightRAG timed out calling ${path} (limit ${Math.ceil(timeoutMs / 1000)}s). The memory service may be overloaded or unreachable.`;
-    }
-    if (/fetch failed|ECONNREFUSED|ENOTFOUND|ECONNRESET|network/i.test(message) || name === "TypeError") {
-      return `LightRAG is unreachable at ${config.LIGHTRAG_URL}${path}: ${message}. Check that the memory service is running and LIGHTRAG_URL is correct.`;
-    }
-    return `LightRAG request to ${path} failed: ${message}`;
-  }
-  return `LightRAG request to ${path} failed for an unknown reason.`;
+/** Redirect to native hybrid retrieve; returns a plain text blob for legacy callers. */
+export async function retrieveMemory(telegramId: string, query: string): Promise<string> {
+  const rows = await db.select({ id: users.id }).from(users).where(eq(users.telegramId, telegramId)).limit(1);
+  const userId = rows[0]?.id;
+  if (!userId || !query.trim()) return "";
+  const hits = await retrieveMemories(userId, query);
+  return hits.map((h) => h.content).join("\n").slice(0, 4000);
 }
 
-async function request<T>(
-  path: string,
-  body: Record<string, unknown>,
-  options: { timeoutMs?: number; maxRetries?: number } = {},
-  attempt = 1
-): Promise<T> {
-  if (!config.LIGHTRAG_ENABLED) throw new Error("LightRAG is disabled.");
-  const timeoutMs = options.timeoutMs ?? config.LIGHTRAG_REQUEST_TIMEOUT_MS;
-  const maxRetries = options.maxRetries ?? 1;
-  try {
-    const response = await fetch(new URL(path, config.LIGHTRAG_URL), {
-      method: "POST",
-      headers: serviceHeaders(),
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(timeoutMs)
-    });
-    if (!response.ok) {
-      const detail = (await response.text()).slice(0, 500);
-      throw new Error(`LightRAG request failed (${response.status}): ${detail}`);
-    }
-    return response.json() as Promise<T>;
-  } catch (cause) {
-    const isHttpError = cause instanceof Error && /LightRAG request failed \(\d+\)/.test(cause.message);
-    if (!isHttpError && attempt <= maxRetries) {
-      await new Promise((resolve) => setTimeout(resolve, 1_500));
-      return request<T>(path, body, options, attempt + 1);
-    }
-    if (cause instanceof Error && cause.message.startsWith("LightRAG")) throw cause;
-    throw new Error(describeFetchFailure(cause, path, timeoutMs));
-  }
+/** Academic path no longer uses LightRAG; return empty (use native academic FTS if re-exposed). */
+export async function retrieveAcademic(_telegramId: string, _query: string): Promise<string> {
+  return "";
 }
 
-export async function indexMemory(
-  telegramId: string,
-  memoryId: string,
-  content: string
-): Promise<boolean> {
-  if (!config.LIGHTRAG_ENABLED) return false;
-  const result = await request<{ success: boolean }>("/v1/memory/insert", {
-    user_id: telegramId,
-    memory_id: memoryId,
-    content
-  });
-  return result.success;
+export async function indexAcademicDocument(_args: {
+  telegramId: string;
+  documentId: string;
+  title?: string;
+  text: string;
+}): Promise<boolean> {
+  return false;
 }
 
-export async function retrieveMemory(
-  telegramId: string,
-  query: string
-): Promise<string> {
-  if (!config.LIGHTRAG_ENABLED || !query.trim()) return "";
-  const result = await request<LightRAGQueryResult>("/v1/memory/query", {
-    user_id: telegramId,
-    query: query.trim().slice(0, 2000)
-  }, { timeoutMs: config.LIGHTRAG_QUERY_TIMEOUT_MS, maxRetries: 0 });
-  return result.answer ?? result.response ?? "";
-}
-
-export async function retrieveAcademic(
-  telegramId: string,
-  query: string
-): Promise<string> {
-  if (!config.LIGHTRAG_ENABLED || !query.trim()) return "";
-  // Academic PDFs share the per-user LightRAG workspace with memory inserts.
-  const result = await request<LightRAGQueryResult>("/v1/memory/query", {
-    user_id: telegramId,
-    query: query.trim().slice(0, 2000)
-  }, { timeoutMs: config.LIGHTRAG_QUERY_TIMEOUT_MS, maxRetries: 0 });
-  return result.answer ?? result.response ?? "";
-}
-
-export async function indexAcademicDocument(
-  telegramId: string,
-  documentId: string,
-  title: string,
-  course: string | undefined,
-  content: string,
-  filePath: string
-): Promise<boolean> {
-  if (!config.LIGHTRAG_ENABLED) return false;
-  const result = await request<{ success: boolean }>("/v1/academic/insert", {
-    user_id: telegramId,
-    document_id: documentId,
-    title: title.slice(0, 240),
-    course: course?.slice(0, 160),
-    source_type: "telegram_pdf",
-    content: content.slice(0, 2_000_000),
-    file_path: filePath.slice(0, 500)
-  });
-  return result.success;
-}
-
-export async function deleteMemory(telegramId: string, memoryId: string): Promise<void> {
-  if (!config.LIGHTRAG_ENABLED) return;
-  await request<{ success: boolean }>("/v1/memory/delete", {
-    user_id: telegramId,
-    memory_id: memoryId
-  });
+export async function deleteMemory(_telegramId: string, _memoryId: string): Promise<void> {
+  /* native deletes happen in SQL via memory tool */
 }
 
 export async function diagnoseMemoryPipeline(telegramId: string): Promise<{
-  initialized: boolean;
-  written: boolean;
-  read: boolean;
-  deleted: boolean;
-  absent_after_delete: boolean;
-  success: boolean;
+  backend: string;
+  lightRag: false;
+  native: Awaited<ReturnType<typeof diagnoseNativeMemory>> | { error: string };
 }> {
-  return request("/v1/diagnostics/pipeline", {
-    user_id: telegramId,
-    query: "pipeline diagnostic"
-  });
+  try {
+    const rows = await db.select({ id: users.id }).from(users).where(eq(users.telegramId, telegramId)).limit(1);
+    const userId = rows[0]?.id;
+    if (!userId) {
+      return { backend: "native_postgres", lightRag: false, native: { error: "user_not_found" } };
+    }
+    const native = await diagnoseNativeMemory(userId);
+    return { backend: "native_postgres", lightRag: false, native };
+  } catch (error) {
+    return {
+      backend: "native_postgres",
+      lightRag: false,
+      native: { error: error instanceof Error ? error.message : String(error) }
+    };
+  }
 }
 
+/** Rerank bench removed with LightRAG. */
 export async function benchmarkRerankers(): Promise<{
   query_passages: number;
-  warmup_runs: number;
-  measured_runs: number;
-  endpoints: Record<string, string>;
-  results: Record<string, {
-    ok: boolean;
-    samples_ms?: number[];
-    median_ms?: number | null;
-    p95_ms?: number | null;
-    returned?: number | null;
-    response_keys?: string[];
-    ranking_preview?: Array<{ index?: number; score?: number; passage?: string }>;
-    error?: string;
-  }>;
+  note: string;
 }> {
-  return request("/v1/diagnostics/rerank", {});
+  return {
+    query_passages: 0,
+    note: "LightRAG/rerank bench removed. Native RAG does not use an external reranker service."
+  };
 }
