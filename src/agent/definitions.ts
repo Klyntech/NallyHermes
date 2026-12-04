@@ -8,7 +8,7 @@ export const agentTools: ChatCompletionTool[] = [
     type: "function",
     function: {
       name: "web_search",
-      description: "Discover current or time-sensitive information. Default mode merges Creepy Crawley (depth/extract) with Tavily (coverage). Prefer depth=advanced or research=true for prices, counts, dates, or inventories. Results are source-tiered. Extracted page text may be present on top hits; still fetch a primary URL when numbers must be exact.",
+      description: "Discover current or time-sensitive information. Default mode merges Creepy Crawley (hybrid multi-provider search + extract) with Tavily. Prefer depth=advanced or research=true for prices, counts, dates, or inventories. Supports time_range, prefer_text, boost_domains, and relevance_mode (Creepy Crawley 0.4+). Results are source-tiered. Extracted page text may be present on top hits; still fetch a primary URL when numbers must be exact.",
       parameters: {
         type: "object",
         properties: {
@@ -18,7 +18,13 @@ export const agentTools: ChatCompletionTool[] = [
           research: { type: "boolean", description: "When true, expand queries, use advanced depth, and extract full page text on top hits." },
           topic: { type: "string", enum: ["general", "news"], description: "Search topic bias (default general)." },
           include_domains: { type: "array", items: { type: "string" }, description: "Optional hostname allowlist (e.g. anthropic.com)." },
-          exclude_domains: { type: "array", items: { type: "string" }, description: "Optional hostname blocklist." }
+          exclude_domains: { type: "array", items: { type: "string" }, description: "Optional hostname blocklist." },
+          time_range: { type: "string", enum: ["day", "week", "month", "year"], description: "Optional freshness window for results." },
+          prefer_text: { type: "boolean", description: "Prefer readable text pages over video hosts (default true)." },
+          exclude_video: { type: "boolean", description: "Drop known video hosts from results (default true)." },
+          boost_domains: { type: "array", items: { type: "string" }, description: "Soft-boost these domains in ranking." },
+          demote_domains: { type: "array", items: { type: "string" }, description: "Soft-demote these domains in ranking." },
+          relevance_mode: { type: "string", enum: ["balanced", "strict"], description: "strict keeps only high-overlap passages; balanced is default." }
         },
         required: ["query"],
         additionalProperties: false
