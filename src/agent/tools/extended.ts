@@ -560,5 +560,5 @@ export async function checkMemoryPipeline(telegramId: string): Promise<unknown> 
   const userId = rows[0]?.id;
   if (!userId) return { success: false, error: "user_not_found", backend: "native_postgres" };
   const native = await diagnoseNativeMemory(userId);
-  return { success: native.fts_ok, backend: "native_postgres", lightRag: false, ...native };
+  return { success: native.fts_ok, lightRag: false, ...native };
 }
