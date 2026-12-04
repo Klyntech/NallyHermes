@@ -4,14 +4,11 @@ export type ToolProgressEvent =
   | { type: "tool_progress"; tool: "fetch"; stage: "fetch_redirect" | "fetch_reading" }
   | { type: "tool_progress"; tool: "file_io"; stage: "file_processing"; operation: string; path: string }
   | { type: "tool_progress"; tool: "memory"; stage: "memory_indexing" | "memory_retrieving" }
-  | { type: "tool_progress"; tool: "academic"; stage: "academic_list" | "academic_search" | "academic_get" | "academic_delete" | "academic_rename" }
-  | { type: "tool_progress"; tool: "schedule"; stage: "schedule_saving" }
   | { type: "tool_progress"; tool: "github"; stage: "github_working" }
   | { type: "tool_progress"; tool: "notion"; stage: "notion_working" }
   | { type: "tool_progress"; tool: "gmail"; stage: "gmail_working" }
-  | { type: "tool_progress"; tool: "nallputer"; stage: "nallputer_working" }
-  | { type: "tool_progress"; tool: "calendar"; stage: "calendar_working" }
   | { type: "tool_progress"; tool: "browse"; stage: "browse_running"; actionCount?: number }
+  | { type: "tool_progress"; tool: "run_command"; stage: "command_running" }
   /** Emitted by the universal mutation gate for any write-capable tool. */
   | {
       type: "tool_progress";
@@ -79,43 +76,24 @@ function toolStatus(tool: string, args: Record<string, unknown>): string {
     case "file_io": {
       const path = short(args.path, 90) || "workspace";
       const labels: Record<string, string> = {
-        read: "Reading", write: "Writing", edit: "Editing", grep: "Searching",
-        delete: "Deleting", list: "Listing", mkdir: "Creating folder"
+        read: "Reading",
+        write: "Writing",
+        list: "Listing"
       };
       return `${labels[String(args.operation)] ?? "Working on"} ${path}…`;
     }
+    case "run_command": {
+      const cmd = typeof args.command === "string" ? short(args.command, 48) : "";
+      return cmd ? `Running: ${cmd}…` : "Running command…";
+    }
     case "memory": {
       const labels: Record<string, string> = {
-        recall: "Searching memory…", remember: "Saving memory…",
-        update: "Updating memory…", forget: "Updating memory…"
+        recall: "Searching memory…",
+        remember: "Saving memory…",
+        update: "Updating memory…",
+        forget: "Updating memory…"
       };
       return labels[String(args.operation)] ?? "Working with memory…";
-    }
-    case "academic": {
-      const labels: Record<string, string> = {
-        list: "Listing academic documents…",
-        search: "Searching academic library…",
-        get: "Opening academic document…",
-        delete: "Removing academic document…",
-        rename: "Renaming academic document…"
-      };
-      return labels[String(args.operation)] ?? "Working with academic library…";
-    }
-    case "schedule": {
-      const labels: Record<string, string> = {
-        create: "Setting up a reminder…", list: "Checking reminders…",
-        cancel: "Updating a reminder…"
-      };
-      return labels[String(args.operation)] ?? "Checking schedules…";
-    }
-    case "calendar": {
-      const labels: Record<string, string> = {
-        list: "Checking calendar…",
-        create: "Creating calendar event…",
-        update: "Updating calendar event…",
-        cancel: "Cancelling calendar event…"
-      };
-      return labels[String(args.operation)] ?? "Working with calendar…";
     }
     case "github":
       return dispatcherStatus("GitHub", args);
@@ -123,8 +101,6 @@ function toolStatus(tool: string, args: Record<string, unknown>): string {
       return dispatcherStatus("Notion", args);
     case "gmail":
       return dispatcherStatus("Gmail", args);
-    case "nallputer":
-      return dispatcherStatus("Nallputer", args);
     case "browse": {
       const n = Array.isArray(args.actions) ? args.actions.length : 0;
       return n > 0 ? `Browsing (${n} steps)…` : "Browsing…";
@@ -184,38 +160,25 @@ export function displayProgress(event: ProgressEvent): ProgressDisplay | null {
           return { text: event.stage === "fetch_redirect" ? "Following webpage redirect…" : "Reading webpage content…" };
         case "file_io": {
           const labels: Record<string, string> = {
-            read: "Opening", write: "Writing", edit: "Applying changes to",
-            grep: "Searching", delete: "Removing", list: "Listing", mkdir: "Creating"
+            read: "Opening",
+            write: "Writing",
+            list: "Listing"
           };
           return { text: `${labels[event.operation] ?? "Working on"} ${short(event.path, 90)}…` };
         }
         case "memory":
-          return { text: event.stage === "memory_indexing" ? "Adding memory to semantic search…" : "Searching related memories…" };
-        case "academic":
           return {
             text:
-              event.stage === "academic_list"
-                ? "Listing academic documents…"
-                : event.stage === "academic_get"
-                  ? "Opening academic document…"
-                  : event.stage === "academic_delete"
-                    ? "Removing academic document…"
-                    : event.stage === "academic_rename"
-                      ? "Renaming academic document…"
-                      : "Searching academic library…"
+              event.stage === "memory_indexing"
+                ? "Adding memory to semantic search…"
+                : "Searching related memories…"
           };
-        case "schedule":
-          return { text: "Saving reminder details…" };
         case "github":
           return { text: "Working with GitHub…" };
         case "notion":
           return { text: "Working with Notion…" };
         case "gmail":
           return { text: "Working with Gmail…" };
-        case "nallputer":
-          return { text: "Working with Nallputer…" };
-        case "calendar":
-          return { text: "Working with calendar…" };
         case "browse":
           return {
             text:
@@ -223,6 +186,8 @@ export function displayProgress(event: ProgressEvent): ProgressDisplay | null {
                 ? `Browsing (${event.actionCount} steps)…`
                 : "Browsing…"
           };
+        case "run_command":
+          return { text: "Running command…" };
         default:
           return { text: "Working…" };
       }
