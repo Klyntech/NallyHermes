@@ -6,8 +6,7 @@ import { lookup } from "node:dns/promises";
 import { db } from "../../db/client.js";
 import { memories, scheduledJobs, users } from "../../db/schema.js";
 import { config } from "../../config.js";
-import { diagnoseMemoryPipeline } from "../lightRag.js";
-import { searchSavedMemories } from "../nativeRag.js";
+import { diagnoseNativeMemory, indexMemoryEmbedding, deleteMemoryEmbedding, searchSavedMemories } from "../nativeRag.js";
 import type { ToolProgressReporter } from "../progress.js";
 import { assertTimestampMatchesTimezone, formatDateTimeInTimezone, getUserTimezone, isValidTimezone } from "../clock.js";
 import { cancelWorkflow, createWorkflow, listWorkflows, pauseWorkflow } from "../workflows.js";
@@ -297,7 +296,8 @@ export async function memoryTool(telegramId: string, input: MemoryInput, onProgr
       if (expiresAt && !Number.isFinite(expiresAt.getTime())) throw new Error("expires_at must be a valid ISO-8601 timestamp.");
       const [saved] = await db.insert(memories).values({ userId, content: input.content.trim(), kind: input.kind ?? "fact", subject: input.subject?.trim().slice(0, 200) || null, predicate: input.predicate?.trim().slice(0, 200) || null, object: input.object?.trim().slice(0, 500) || null, confidence, source: "user", expiresAt: expiresAt ?? null, lastConfirmedAt: new Date() }).returning({ id: memories.id, content: memories.content, kind: memories.kind, subject: memories.subject, predicate: memories.predicate, object: memories.object, confidence: memories.confidence });
       if (!saved) throw new Error("Memory could not be saved.");
-      return { ...saved, search_index: "native_postgres_full_text" };
+      void indexMemoryEmbedding(userId, saved.id, saved.content);
+      return { ...saved, search_index: "native_postgres_hybrid" };
     }
     case "recall": {
       if (input.query) await onProgress?.({ type: "tool_progress", tool: "memory", stage: "memory_retrieving" });
@@ -320,7 +320,7 @@ export async function memoryTool(telegramId: string, input: MemoryInput, onProgr
         memories: rows,
         retrieval_method: input.query ? "native_postgres_full_text" : "recent_structured_memories",
         retrieval_status: rows.length ? "matched" : "no_match",
-        note: "These are this user's saved memories, retrieved directly from the application database. No LightRAG indexing or cross-store context is used."
+        note: "These are this user's saved memories, retrieved directly from the application database. Native Postgres RAG only (FTS + optional embeddings). LightRAG is not used."
       };
     }
     case "forget": {
@@ -329,7 +329,8 @@ export async function memoryTool(telegramId: string, input: MemoryInput, onProgr
         .where(and(eq(memories.id, input.id), eq(memories.userId, userId))).limit(1);
       if (!existing) return { deleted: false };
       const removed = await db.delete(memories).where(and(eq(memories.id, input.id), eq(memories.userId, userId))).returning({ id: memories.id });
-      return { deleted: removed.length > 0, search_index_cleanup: "not_required" };
+      if (removed[0]?.id) await deleteMemoryEmbedding(removed[0].id);
+      return { deleted: removed.length > 0, search_index_cleanup: "native_embedding_row" };
     }
     case "update": {
       if (!input.id || !input.content?.trim() || input.content.length > 4000) throw new Error("A memory ID and new content (1–4000 characters) are required.");
@@ -339,7 +340,8 @@ export async function memoryTool(telegramId: string, input: MemoryInput, onProgr
       const [updated] = await db.update(memories).set({ content: input.content.trim(), kind: input.kind ?? undefined, subject: input.subject?.trim().slice(0, 200) || undefined, predicate: input.predicate?.trim().slice(0, 200) || undefined, object: input.object?.trim().slice(0, 500) || undefined, confidence: input.confidence === undefined ? undefined : Math.min(100, Math.max(0, Math.round(input.confidence))), lastConfirmedAt: new Date(), updatedAt: new Date() })
         .where(and(eq(memories.id, input.id), eq(memories.userId, userId))).returning({ id: memories.id, content: memories.content });
       if (!updated) return { updated: false };
-      return { ...updated, search_index: "native_postgres_full_text" };
+      void indexMemoryEmbedding(userId, updated.id, updated.content);
+      return { ...updated, search_index: "native_postgres_hybrid" };
     }
   }
 }
@@ -554,5 +556,9 @@ export function startScheduleWorker(sendMessage: (telegramId: string, text: stri
 }
 
 export async function checkMemoryPipeline(telegramId: string): Promise<unknown> {
-  return diagnoseMemoryPipeline(telegramId);
+  const rows = await db.select({ id: users.id }).from(users).where(eq(users.telegramId, telegramId)).limit(1);
+  const userId = rows[0]?.id;
+  if (!userId) return { success: false, error: "user_not_found", backend: "native_postgres" };
+  const native = await diagnoseNativeMemory(userId);
+  return { success: native.fts_ok, backend: "native_postgres", lightRag: false, ...native };
 }
