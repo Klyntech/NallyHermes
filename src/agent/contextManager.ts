@@ -1,5 +1,5 @@
 import type { ChatCompletionMessageParam } from "openai/resources/index.js";
-import { SYSTEM_PROMPT } from "./definitions.js";
+import { SYSTEM_PROMPT } from "./systemPrompt.js";
 import { buildClockContext } from "./clock.js";
 import { buildFollowUpContext } from "./followUpContext.js";
 import { buildSkillContext } from "./skills/registry.js";
