@@ -202,6 +202,30 @@ export async function ensureDatabase(): Promise<void> {
     "ALTER TABLE memories ADD COLUMN IF NOT EXISTS expires_at timestamptz",
     "ALTER TABLE memories ADD COLUMN IF NOT EXISTS last_confirmed_at timestamptz",
     "CREATE INDEX IF NOT EXISTS memories_context_idx ON memories(user_id, kind, updated_at)",
+    `CREATE EXTENSION IF NOT EXISTS vector`,
+    `CREATE TABLE IF NOT EXISTS memory_embeddings (
+      memory_id uuid PRIMARY KEY REFERENCES memories(id) ON DELETE CASCADE,
+      user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      embedding_json jsonb NOT NULL,
+      model text NOT NULL,
+      dims integer NOT NULL,
+      updated_at timestamptz NOT NULL DEFAULT now()
+    )`,
+    "CREATE INDEX IF NOT EXISTS memory_embeddings_user_id_idx ON memory_embeddings(user_id)",
+    `CREATE TABLE IF NOT EXISTS document_chunks (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      document_id uuid NOT NULL REFERENCES academic_documents(id) ON DELETE CASCADE,
+      chunk_index integer NOT NULL,
+      content text NOT NULL,
+      token_estimate integer,
+      embedding_json jsonb,
+      model text,
+      dims integer,
+      created_at timestamptz NOT NULL DEFAULT now()
+    )`,
+    "CREATE INDEX IF NOT EXISTS document_chunks_user_doc_idx ON document_chunks(user_id, document_id)",
+    "CREATE INDEX IF NOT EXISTS document_chunks_user_id_idx ON document_chunks(user_id)",
     "CREATE INDEX IF NOT EXISTS academic_profiles_user_id_idx ON academic_profiles(user_id)",
     "CREATE INDEX IF NOT EXISTS academic_documents_user_id_idx ON academic_documents(user_id)",
     "CREATE INDEX IF NOT EXISTS academic_documents_course_idx ON academic_documents(user_id, course)",
@@ -301,6 +325,11 @@ export async function ensureDatabase(): Promise<void> {
 
   for (const statement of statements) {
     await db.execute(sql.raw(statement));
+  }
+  try {
+    await db.execute(sql.raw("CREATE EXTENSION IF NOT EXISTS vector"));
+  } catch (error) {
+    console.warn("pgvector extension not available; native RAG uses FTS + JSON embeddings only.", error);
   }
   console.info("Neon database schema is ready.");
 }
