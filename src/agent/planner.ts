@@ -12,7 +12,8 @@ export interface RequestContext {
 export async function prepareRequest(
   history: ChatCompletionMessageParam[],
   userMessage: string,
-  telegramId: string
+  telegramId: string,
+  channel?: string
 ): Promise<RequestContext> {
-  return assembleContext({ history, userMessage, telegramId });
+  return assembleContext({ history, userMessage, telegramId, channel });
 }
