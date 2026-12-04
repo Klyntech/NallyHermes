@@ -76,7 +76,7 @@ const schemas = {
       session_id: z.string().trim().min(1).max(128).optional()
     })
     .strict(),
-  run_command: z
+  bash: z
     .object({
       command: z.string().trim().min(1).max(2000),
       session_id: z.string().trim().min(1).max(128).optional()
@@ -191,7 +191,7 @@ async function runCommandViaNallputer(args: Record<string, unknown>): Promise<un
   const sessionId = typeof args.session_id === "string" ? args.session_id : undefined;
   return callV22Operation(
     "nallputer",
-    "run_command",
+    "run_command", // kernel op name (tool is exposed as bash)
     { command, session_id: sessionId },
     true // approval already handled by gate
   );
@@ -240,14 +240,14 @@ export async function executeToolCall(
         args,
         provider: toolName,
         operation:
-          toolName === "run_command"
-            ? "run_command"
+          toolName === "bash"
+            ? "bash"
             : typeof args.operation === "string"
               ? args.operation
               : toolName,
         summary:
-          toolName === "run_command"
-            ? `run_command: ${String(args.command).slice(0, 120)}`
+          toolName === "bash"
+            ? `bash: ${String(args.command).slice(0, 120)}`
             : toolName === "file_io"
               ? `file_io ${String(args.operation)} ${String(args.path ?? ".")}`
               : `${toolName} ${String(args.operation ?? "")} ${String(args.name ?? "")}`.trim()
@@ -260,7 +260,7 @@ export async function executeToolCall(
           pending_id: gate.pending_id,
           summary: gate.summary,
           provider: toolName,
-          operation: toolName === "run_command" ? "run_command" : String(args.operation ?? toolName)
+          operation: toolName === "bash" ? "bash" : String(args.operation ?? toolName)
         });
         return {
           role: "tool",
@@ -318,10 +318,10 @@ export async function executeToolCall(
       case "file_io":
         result = await fileIoViaNallputer(args, approved, reportToolProgress);
         break;
-      case "run_command":
+      case "bash":
         await onProgress?.({
           type: "tool_progress",
-          tool: "run_command",
+          tool: "bash",
           stage: "command_running"
         } as ProgressEvent);
         result = await runCommandViaNallputer(args);
@@ -370,7 +370,7 @@ export function isReadOnlyCall(call: ToolCallInput): boolean {
         return true;
       case "file_io":
         return args.operation === "list" || args.operation === "read";
-      case "run_command":
+      case "bash":
         return false;
       case "memory":
         return args.operation === "recall";
