@@ -47,6 +47,45 @@ export const agentTools: ChatCompletionTool[] = [
   {
     type: "function",
     function: {
+      name: "browse",
+      description: "Bounded browser automation via Creepy Crawley Playwright (goto, click, type, wait, extract, screenshot, tabs). Use only when search/scrape is insufficient (JS apps, multi-step UI). Max 12 actions and 3 tabs. Reuse session_id from a previous browse response to keep cookies/tabs for up to ~6 hours. Public http(s) only. Requires Creepy Crawley with PLAYWRIGHT_ENABLED.",
+      parameters: {
+        type: "object",
+        properties: {
+          actions: {
+            type: "array",
+            description: "Ordered actions: goto | click | type | press | wait | wait_ms | extract | screenshot | new_tab | switch_tab | close_tab.",
+            items: {
+              type: "object",
+              properties: {
+                type: { type: "string", description: "Action type." },
+                url: { type: "string", description: "Required for goto." },
+                selector: { type: "string", description: "CSS selector for click/type/wait/press." },
+                text: { type: "string", description: "Text for type." },
+                key: { type: "string", description: "Key for press (e.g. Enter)." },
+                ms: { type: "integer", description: "Milliseconds for wait_ms." },
+                timeout_ms: { type: "integer", description: "Optional timeout override." },
+                state: { type: "string", description: "wait state: visible | attached | hidden." },
+                tab: { type: "integer", description: "Tab index for switch_tab/close_tab." },
+                clear: { type: "boolean", description: "For type: clear field first (default true)." },
+                full_page: { type: "boolean", description: "For screenshot: full page vs viewport." }
+              },
+              required: ["type"],
+              additionalProperties: false
+            },
+            minItems: 1,
+            maxItems: 12
+          },
+          session_id: { type: "string", description: "Reuse a previous browse session_id to keep tabs and cookies." }
+        },
+        required: ["actions"],
+        additionalProperties: false
+      }
+    }
+  },
+  {
+    type: "function",
+    function: {
       name: "file_io",
       description: "Manage files inside the current Telegram user's isolated workspace. Use read/list/grep to inspect; use write/edit/delete/mkdir only when the user has clearly requested the change and required confirmation has been obtained.",
       parameters: {
@@ -123,7 +162,7 @@ export const agentTools: ChatCompletionTool[] = [
           timezone: { type: "string", description: "IANA timezone for recurring wall-clock behavior." },
           max_runs: { type: "integer", minimum: 1, maximum: 1000, description: "Optional maximum number of successful runs, e.g. 2." },
           until_at: { type: "string", description: "Optional ISO-8601 end date/time. No occurrence after this time will run." },
-          allowed_tools: { type: "array", items: { type: "string", enum: ["web_search", "fetch", "memory", "academic", "file_io", "schedule", "calendar", "github", "notion", "gmail", "nallputer", "deskdear", "activity"] }, maxItems: 10 },
+          allowed_tools: { type: "array", items: { type: "string", enum: ["web_search", "fetch", "browse", "memory", "academic", "file_io", "schedule", "calendar", "github", "notion", "gmail", "nallputer", "deskdear", "activity"] }, maxItems: 10 },
           approval_policy: { type: "string", description: "Policy label such as confirm_mutations or read_only." },
           output_destination: { type: "string", enum: ["telegram"] },
           id: { type: "string", description: "Workflow ID for pause or cancel." }
