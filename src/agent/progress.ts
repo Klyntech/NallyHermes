@@ -10,7 +10,17 @@ export type ToolProgressEvent =
   | { type: "tool_progress"; tool: "notion"; stage: "notion_working" }
   | { type: "tool_progress"; tool: "gmail"; stage: "gmail_working" }
   | { type: "tool_progress"; tool: "nallputer"; stage: "nallputer_working" }
-  | { type: "tool_progress"; tool: "calendar"; stage: "calendar_working" };
+  | { type: "tool_progress"; tool: "calendar"; stage: "calendar_working" }
+  /** Emitted by the universal mutation gate for any write-capable tool. */
+  | {
+      type: "tool_progress";
+      tool: string;
+      stage: "approval_required";
+      pending_id: string;
+      summary: string;
+      provider: string;
+      operation: string;
+    };
 
 export type ToolProgressReporter = (event: ToolProgressEvent) => Promise<void> | void;
 
@@ -150,9 +160,14 @@ export function displayProgress(event: ProgressEvent): ProgressDisplay | null {
     case "tool_start":
       return { text: toolStatus(event.tool, event.args) };
     case "tool_progress":
+      // Universal mutation gate — show a clear status and let the Telegram layer
+      // send the Deny / Allow / Always Allow keyboard.
+      if (event.stage === "approval_required") {
+        return { text: "Waiting for your approval…" };
+      }
       switch (event.tool) {
         case "web_search":
-          if (event.stage === "search_start" || event.stage === "approval_required") {
+          if (event.stage === "search_start") {
             const depth = event.depth ? ` (${event.depth})` : "";
             return { text: `Searching the web${depth}…` };
           }
