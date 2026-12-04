@@ -1,14 +1,19 @@
 import type { ChatCompletionTool } from "openai/resources/index.js";
-import { academicAgentTool } from "./academicToolDef.js";
 
-export { SYSTEM_PROMPT } from "./systemPrompt.js";
-
+/**
+ * Production tool surface (v4 slim).
+ * - web_search / fetch / browse → Creepy Crawley (+ Tavily hybrid)
+ * - file_io / run_command → NallPuter kernel
+ * - memory → local durable memory
+ * - github / notion / gmail → MCP-style dispatchers (list → get → call)
+ */
 export const agentTools: ChatCompletionTool[] = [
   {
     type: "function",
     function: {
       name: "web_search",
-      description: "Discover current or time-sensitive information. Default mode merges Creepy Crawley (hybrid multi-provider search + extract) with Tavily. Prefer depth=advanced or research=true for prices, counts, dates, or inventories. Supports time_range, prefer_text, boost_domains, and relevance_mode (Creepy Crawley 0.4+). Results are source-tiered. Extracted page text may be present on top hits; still fetch a primary URL when numbers must be exact.",
+      description:
+        "Discover current or time-sensitive information. Default mode merges Creepy Crawley (hybrid multi-provider search + extract) with Tavily. Prefer depth=advanced or research=true for prices, counts, dates, or inventories. Supports time_range, prefer_text, boost_domains, and relevance_mode. Results are source-tiered. Extracted page text may be present on top hits; still fetch a primary URL when numbers must be exact.",
       parameters: {
         type: "object",
         properties: {
@@ -35,7 +40,8 @@ export const agentTools: ChatCompletionTool[] = [
     type: "function",
     function: {
       name: "fetch",
-      description: "Read a specific public HTTP(S) page. Uses Creepy Crawley scrape when configured (readable article text), otherwise direct fetch. Use after web_search for primary URLs; does not access private networks.",
+      description:
+        "Read a specific public HTTP(S) page. Uses Creepy Crawley scrape when configured (readable article text), otherwise direct fetch. Use after web_search for primary URLs; does not access private networks.",
       parameters: {
         type: "object",
         properties: { url: { type: "string", description: "Public HTTP(S) URL to retrieve." } },
@@ -48,7 +54,8 @@ export const agentTools: ChatCompletionTool[] = [
     type: "function",
     function: {
       name: "browse",
-      description: "Bounded browser automation via Creepy Crawley Playwright (goto, click, type, wait, extract, screenshot, tabs). Use only when search/scrape is insufficient (JS apps, multi-step UI). Max 12 actions and 3 tabs. Reuse session_id from a previous browse response to keep cookies/tabs for up to ~6 hours. Public http(s) only. Requires Creepy Crawley with PLAYWRIGHT_ENABLED.",
+      description:
+        "Bounded browser automation via Creepy Crawley Playwright (goto, click, type, wait, extract, screenshot, tabs). Use only when search/scrape is insufficient (JS apps, multi-step UI). Max 12 actions and 3 tabs. Reuse session_id from a previous browse response to keep cookies/tabs for up to ~6 hours. Public http(s) only.",
       parameters: {
         type: "object",
         properties: {
@@ -87,17 +94,38 @@ export const agentTools: ChatCompletionTool[] = [
     type: "function",
     function: {
       name: "file_io",
-      description: "Manage files inside the current Telegram user's isolated workspace. Use read/list/grep to inspect; use write/edit/delete/mkdir only when the user has clearly requested the change and required confirmation has been obtained.",
+      description:
+        "Read and write files in the NallPuter computer workspace (isolated kernel). Use list to explore, read for contents, write to create/overwrite. Writes require user approval. Prefer this for project/session files on the computer.",
       parameters: {
         type: "object",
         properties: {
-          operation: { type: "string", enum: ["read", "write", "edit", "grep", "delete", "list", "mkdir"] },
-          path: { type: "string", description: "Relative path inside your workspace." },
-          content: { type: "string", description: "Content for write, or replacement text for edit." },
-          search: { type: "string", description: "Literal text to find for edit or grep." },
-          replace: { type: "string", description: "Replacement text for edit." }
+          operation: {
+            type: "string",
+            enum: ["list", "read", "write"],
+            description: "list: directory listing; read: file contents; write: create or overwrite (approval required)."
+          },
+          path: { type: "string", description: "Path relative to the NallPuter workspace (default . for list)." },
+          content: { type: "string", description: "File content for write." },
+          session_id: { type: "string", description: "Optional NallPuter session id." }
         },
-        required: ["operation", "path"],
+        required: ["operation"],
+        additionalProperties: false
+      }
+    }
+  },
+  {
+    type: "function",
+    function: {
+      name: "run_command",
+      description:
+        "Run a bounded shell command on the NallPuter computer kernel. Always requires user approval (Allow / Deny / Always Allow). Prefer file_io for simple file reads/writes. Keep commands short and non-interactive.",
+      parameters: {
+        type: "object",
+        properties: {
+          command: { type: "string", description: "Shell command to run (bounded length)." },
+          session_id: { type: "string", description: "Optional NallPuter session id." }
+        },
+        required: ["command"],
         additionalProperties: false
       }
     }
@@ -106,7 +134,8 @@ export const agentTools: ChatCompletionTool[] = [
     type: "function",
     function: {
       name: "memory",
-      description: "Dynamically retrieve relevant past context or manage durable memories for the current Telegram user. Choose recall only when it materially helps the current task; use a focused query. Recall is read-only; remember/update/forget change stored data and must follow memory consent and confirmation rules.",
+      description:
+        "Dynamically retrieve relevant past context or manage durable memories for the current Telegram user. Choose recall only when it materially helps the current task; use a focused query. Recall is read-only; remember/update/forget change stored data and must follow memory consent and confirmation rules.",
       parameters: {
         type: "object",
         properties: {
@@ -114,84 +143,16 @@ export const agentTools: ChatCompletionTool[] = [
           content: { type: "string", description: "Memory text for remember or update." },
           id: { type: "string", description: "Memory ID for update or forget." },
           query: { type: "string", description: "Focused text query for recall." },
-          kind: { type: "string", enum: ["fact", "preference", "project", "commitment", "entity", "episode"] },
-          subject: { type: "string", description: "Entity or subject of a durable memory." },
-          predicate: { type: "string", description: "Relation, such as favorite_club or studies." },
-          object: { type: "string", description: "Value of the relation, such as Real Madrid." },
+          kind: {
+            type: "string",
+            enum: ["fact", "preference", "project", "commitment", "entity", "episode"]
+          },
+          subject: { type: "string" },
+          predicate: { type: "string" },
+          object: { type: "string" },
           confidence: { type: "integer", minimum: 0, maximum: 100 },
-          expires_at: { type: "string", description: "Optional ISO-8601 expiry for time-bound context." }
-        },
-        required: ["operation"],
-        additionalProperties: false
-      }
-    }
-  },
-  {
-    type: "function",
-    function: {
-      name: "schedule",
-      description: "List reminders, create a one-time or recurring reminder, or cancel one. Use only when the user gives a known clock time. Requests such as 'when the match starts', 'keep checking', or 'update me every 30 minutes' require a condition-monitoring workflow or a clarification; never turn them into a guessed fixed-time reminder. Listing is read-only; creation and cancellation change schedule state. Due reminders are proactively delivered by Telegram.",
-      parameters: {
-        type: "object",
-        properties: {
-          operation: { type: "string", enum: ["create", "list", "cancel"] },
-          task: { type: "string", description: "Reminder text." },
-          run_at: { type: "string", description: "First future ISO-8601 date/time including timezone offset." },
-          recurrence: { type: "string", enum: ["daily", "weekly", "monthly"], description: "Optional recurrence pattern." },
-          timezone: { type: "string", description: "Optional IANA timezone override; defaults to the user's saved timezone, e.g. Africa/Lagos." },
-          id: { type: "string", description: "Reminder ID for cancellation." }
-        },
-        required: ["operation"],
-        additionalProperties: false
-      }
-    }
-  },
-  {
-    type: "function",
-    function: {
-      name: "workflow",
-      description: "Create and manage one-time or recurring workflows. Workflows record run history and proactively deliver reports to Telegram. Omit recurrence or use once for a one-time run; daily/weekly/monthly workflows may be bounded by max_runs and/or until_at, and users can cancel them when no longer needed. Use this for multi-step work and source checks; do not downgrade an event-triggered request into a plain reminder.",
-      parameters: {
-        type: "object",
-        properties: {
-          operation: { type: "string", enum: ["create", "list", "pause", "cancel"] },
-          name: { type: "string", description: "Short workflow name." },
-          instructions: { type: "string", description: "Exact instructions for the one-time or recurring task." },
-          run_at: { type: "string", description: "First run as ISO-8601 with explicit timezone." },
-          recurrence: { type: "string", enum: ["once", "daily", "weekly", "monthly"], description: "Omit or set once for a single execution; otherwise choose a recurring cadence." },
-          timezone: { type: "string", description: "IANA timezone for recurring wall-clock behavior." },
-          max_runs: { type: "integer", minimum: 1, maximum: 1000, description: "Optional maximum number of successful runs, e.g. 2." },
-          until_at: { type: "string", description: "Optional ISO-8601 end date/time. No occurrence after this time will run." },
-          allowed_tools: { type: "array", items: { type: "string", enum: ["web_search", "fetch", "browse", "memory", "academic", "file_io", "schedule", "calendar", "github", "notion", "gmail", "nallputer", "deskdear", "activity"] }, maxItems: 10 },
-          approval_policy: { type: "string", description: "Policy label such as confirm_mutations or read_only." },
-          output_destination: { type: "string", enum: ["telegram"] },
-          id: { type: "string", description: "Workflow ID for pause or cancel." }
-        },
-        required: ["operation"],
-        additionalProperties: false
-      }
-    }
-  },
-  {
-    type: "function",
-    function: {
-      name: "calendar",
-      description: "Use the connected calendar when configured. List events or create, update, and cancel events. Reads are safe; mutations require the applicable approval policy and must never be claimed complete without provider confirmation.",
-      parameters: {
-        type: "object",
-        properties: {
-          operation: { type: "string", enum: ["list", "create", "update", "cancel"] },
-          from: { type: "string", description: "ISO-8601 start of the range for listing events." },
-          to: { type: "string", description: "ISO-8601 end of the range for listing events." },
-          title: { type: "string", description: "Event title." },
-          start: { type: "string", description: "ISO-8601 event start." },
-          end: { type: "string", description: "ISO-8601 event end." },
-          timezone: { type: "string", description: "IANA timezone for the event." },
-          description: { type: "string" },
-          location: { type: "string" },
-          attendees: { type: "array", items: { type: "string" }, maxItems: 50 },
-          calendar_id: { type: "string" },
-          event_id: { type: "string" }
+          expires_at: { type: "string", description: "Optional ISO expiry." },
+          confirmed_sensitive: { type: "boolean" }
         },
         required: ["operation"],
         additionalProperties: false
@@ -202,14 +163,15 @@ export const agentTools: ChatCompletionTool[] = [
     type: "function",
     function: {
       name: "github",
-      description: "Use Nally's token-authenticated GitHub connector through one dispatcher. Use list_operations to discover supported operations, get_operation to inspect one schema, and call_operation to execute it. GitHub access is fail-closed to configured repositories; read operations are allowed when configured, while writes require explicit approval and are never replayed automatically.",
+      description:
+        "Use Nally's token-authenticated GitHub connector through one dispatcher. Use list_operations to discover supported operations, get_operation to inspect one schema, then call_operation with name + arguments. Reads are safe; writes require approval.",
       parameters: {
         type: "object",
         properties: {
           operation: { type: "string", enum: ["list_operations", "get_operation", "call_operation"] },
           name: { type: "string", description: "GitHub operation name for get_operation or call_operation." },
-          arguments: { type: "object", description: "Arguments matching the selected GitHub operation schema." },
-          approved: { type: "boolean", description: "Explicit approval for the requested GitHub write operation." }
+          arguments: { type: "object", description: "Arguments for call_operation (must match the operation schema)." },
+          approved: { type: "boolean", description: "Legacy flag; prefer the approval keyboard for writes." }
         },
         required: ["operation"],
         additionalProperties: false
@@ -220,7 +182,8 @@ export const agentTools: ChatCompletionTool[] = [
     type: "function",
     function: {
       name: "notion",
-      description: "Use Nally's token-authenticated Notion connector through one dispatcher. Discover operations before use; reads are fail-closed when unconfigured and writes require the provider gate plus explicit approval.",
+      description:
+        "Use Nally's token-authenticated Notion connector through one dispatcher. Discover operations before use; reads are fail-closed when unconfigured and writes require approval.",
       parameters: {
         type: "object",
         properties: {
@@ -238,7 +201,8 @@ export const agentTools: ChatCompletionTool[] = [
     type: "function",
     function: {
       name: "gmail",
-      description: "Use Nally's OAuth-backed Gmail connector through one dispatcher. Search and read are bounded; drafts and sending require the provider gate plus explicit approval.",
+      description:
+        "Use Nally's OAuth-backed Gmail connector through one dispatcher. Search and read are bounded; drafts and sending require the provider gate plus explicit approval.",
       parameters: {
         type: "object",
         properties: {
@@ -251,63 +215,5 @@ export const agentTools: ChatCompletionTool[] = [
         additionalProperties: false
       }
     }
-  },
-  {
-    type: "function",
-    function: {
-      name: "nallputer",
-      description: "Use the NallPuter computer kernel (isolated session workspace). Prefer for computer/session file work; use file_io for quick local Hermes files. Operations: health, list_workspace, read_file, write_file (needs approval + NALLPUTER_ALLOW_WRITES), run_command (gated). Pass session_id to continue a session.",
-      parameters: {
-        type: "object",
-        properties: {
-          operation: { type: "string", enum: ["list_operations", "get_operation", "call_operation"] },
-          name: { type: "string", maxLength: 100 },
-          arguments: { type: "object" },
-          approved: { type: "boolean" }
-        },
-        required: ["operation"],
-        additionalProperties: false
-      }
-    }
-  },
-  {
-    type: "function",
-    function: {
-      name: "deskdear",
-      description: "NallyDeskDear desktop endpoint. Public tool names match the device registry: status, read, write, list, info, mkdir, mv, delete, open, shot, zoom, cursor, move, click, drag, scroll, type, key, hold, wait, pause, resume, cancel. Discover with list_operations. Tools with approval_required need user approval. Prefer API connectors over GUI when both work. Until a device is paired, remote ops return unavailable — never invent success.",
-      parameters: {
-        type: "object",
-        properties: {
-          operation: { type: "string", enum: ["list_operations", "get_operation", "call_operation"] },
-          name: { type: "string", maxLength: 100, description: "Operation name for get_operation or call_operation." },
-          arguments: { type: "object", description: "Arguments for the selected DeskDear operation." },
-          approved: { type: "boolean", description: "Explicit approval for mutating DeskDear operations." }
-        },
-        required: ["operation"],
-        additionalProperties: false
-      }
-    }
-  },
-  {
-    type: "function",
-    function: {
-      name: "activity",
-      description: "Recall this user's cross-session activity with Nally. Use for 'what did we do', 'last week', or when something happened. Operations: recall (episodes by date range), weeks (dated weekly summaries), working_state (active projects/open loops). Never invent history — only report returned rows. Dates are UTC YYYY-MM-DD.",
-      parameters: {
-        type: "object",
-        properties: {
-          operation: { type: "string", enum: ["recall", "weeks", "working_state"] },
-          since_date: { type: "string", maxLength: 10, description: "UTC YYYY-MM-DD inclusive start" },
-          until_date: { type: "string", maxLength: 10, description: "UTC YYYY-MM-DD inclusive end" },
-          query: { type: "string", maxLength: 200, description: "Optional topic filter" },
-          limit: { type: "integer", minimum: 1, maximum: 50 }
-        },
-        required: ["operation"],
-        additionalProperties: false
-      }
-    }
-  },
-  academicAgentTool
+  }
 ];
-
-
