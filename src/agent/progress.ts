@@ -8,7 +8,7 @@ export type ToolProgressEvent =
   | { type: "tool_progress"; tool: "notion"; stage: "notion_working" }
   | { type: "tool_progress"; tool: "gmail"; stage: "gmail_working" }
   | { type: "tool_progress"; tool: "browse"; stage: "browse_running"; actionCount?: number }
-  | { type: "tool_progress"; tool: "run_command"; stage: "command_running" }
+  | { type: "tool_progress"; tool: "bash"; stage: "command_running" }
   /** Emitted by the universal mutation gate for any write-capable tool. */
   | {
       type: "tool_progress";
@@ -82,7 +82,7 @@ function toolStatus(tool: string, args: Record<string, unknown>): string {
       };
       return `${labels[String(args.operation)] ?? "Working on"} ${path}…`;
     }
-    case "run_command": {
+    case "bash": {
       const cmd = typeof args.command === "string" ? short(args.command, 48) : "";
       return cmd ? `Running: ${cmd}…` : "Running command…";
     }
@@ -186,7 +186,7 @@ export function displayProgress(event: ProgressEvent): ProgressDisplay | null {
                 ? `Browsing (${event.actionCount} steps)…`
                 : "Browsing…"
           };
-        case "run_command":
+        case "bash":
           return { text: "Running command…" };
         default:
           return { text: "Working…" };
