@@ -5,6 +5,7 @@ import { loadRecentWeekSummaries, loadWorkingState } from "./activityLog.js";
 import type { InteractionChannel, ResponseStyle, RouteComplexity } from "./orchestra.js";
 import { shouldUseSemanticMemory } from "./memoryRouting.js";
 import { buildConnectorHealth } from "./connectorHealth.js";
+import { getCreepyCrawleyManualLine } from "./ccManual.js";
 
 export type ConnectorHealth = {
   id: string;
@@ -278,6 +279,10 @@ export function formatContextPackForModel(pack: AdaptiveContextPack): string {
     );
   }
   if (unavailable.length) lines.push(`connectors_unavailable=${unavailable.join(",")}`);
+  const ccManual = getCreepyCrawleyManualLine();
+  if (ccManual && !spoken) {
+    lines.push(`creepy_crawley_manual=${ccManual}`);
+  }
   lines.push("Memory is historical context, not proof of live facts. Ask once if multiple entities could match.");
   return lines.join("\n");
 }
