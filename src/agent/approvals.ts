@@ -3,7 +3,7 @@
  * Every mutating tool stops for Telegram: Deny | Allow once | Always allow.
  * Always-allow scopes persist in Neon (approval_grants).
  */
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { db } from "../db/client.js";
 import { approvalGrants, pendingApprovals } from "../db/schema.js";
 import { getGitHubOperation } from "../connectors/github.js";
@@ -223,6 +223,32 @@ export async function getPendingApproval(id: string): Promise<PendingApprovalRec
     status: row.status,
     createdAt: row.createdAt instanceof Date ? row.createdAt.toISOString() : String(row.createdAt ?? "")
   };
+}
+
+/** Latest still-pending approval for this Telegram user (newest first). Used for text-based yes/no fallback. */
+export async function getLatestPendingForUser(telegramId: string): Promise<PendingApprovalRecord | null> {
+  const [row] = await db
+    .select()
+    .from(pendingApprovals)
+    .where(and(eq(pendingApprovals.telegramId, telegramId), eq(pendingApprovals.status, "pending")))
+    .orderBy(desc(pendingApprovals.createdAt))
+    .limit(1);
+  if (!row) return null;
+  const record: PendingApprovalRecord = {
+    id: row.id,
+    telegramId: row.telegramId,
+    provider: row.provider,
+    operation: row.operation,
+    arguments: (row.arguments ?? {}) as Record<string, unknown>,
+    summary: row.summary,
+    status: row.status,
+    createdAt: row.createdAt instanceof Date ? row.createdAt.toISOString() : String(row.createdAt ?? "")
+  };
+  if (isPendingExpired(record)) {
+    await markPending(record.id, "failed", { error: "Approval expired." });
+    return null;
+  }
+  return record;
 }
 
 /** Claim a pending approval exactly once before executing its mutation. */
