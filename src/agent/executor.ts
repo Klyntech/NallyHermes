@@ -12,6 +12,7 @@ import { callDeskDearOperation, getDeskDearOperation, listDeskDearOperations } f
 import { activityTool } from "./activityLog.js";
 import { callV22Operation, getV22Operation, listV22Operations, type V22Connector } from "../connectors/v22.js";
 import { gateWriteOrPending } from "./approvals.js";
+import { creepyBrowse, isCreepyCrawleyConfigured } from "./tools/creepyCrawley.js";
 
 export interface ToolCallInput {
   id: string;
@@ -36,6 +37,22 @@ const schemas = {
     relevance_mode: z.enum(["balanced", "strict"]).optional()
   }).strict(),
   fetch: z.object({ url: z.string().url().max(2048) }).strict(),
+  browse: z.object({
+    actions: z.array(z.object({
+      type: z.string().trim().min(1).max(40),
+      url: z.string().max(2048).optional(),
+      selector: z.string().max(500).optional(),
+      text: z.string().max(4000).optional(),
+      key: z.string().max(40).optional(),
+      ms: z.number().int().min(0).max(60_000).optional(),
+      timeout_ms: z.number().int().min(0).max(60_000).optional(),
+      state: z.string().max(40).optional(),
+      tab: z.number().int().min(0).max(3).optional(),
+      clear: z.boolean().optional(),
+      full_page: z.boolean().optional()
+    }).strict()).min(1).max(12),
+    session_id: z.string().trim().min(1).max(128).optional()
+  }).strict(),
   file_io: z.object({
     operation: z.enum(["read", "write", "edit", "grep", "delete", "list", "mkdir"]),
     path: z.string().trim().min(1).max(500),
@@ -87,7 +104,7 @@ const schemas = {
     max_runs: z.number().int().min(1).max(1000).optional(),
     until_at: z.string().max(64).optional(),
     timezone: z.string().max(100).optional(),
-    allowed_tools: z.array(z.enum(["web_search", "fetch", "memory", "academic", "file_io", "schedule", "calendar", "github", "notion", "gmail", "nallputer", "deskdear", "activity"])).max(10).optional(),
+    allowed_tools: z.array(z.enum(["web_search", "fetch", "browse", "memory", "academic", "file_io", "schedule", "calendar", "github", "notion", "gmail", "nallputer", "deskdear", "activity"])).max(10).optional(),
     approval_policy: z.string().trim().min(1).max(100).optional(),
     output_destination: z.literal("telegram").optional(),
     id: z.string().max(100).optional()
@@ -181,6 +198,34 @@ async function executeToolCallOnce(
       case "fetch":
         result = await fetchUrl(args as { url: string }, reportToolProgress);
         break;
+      case "browse": {
+        if (!isCreepyCrawleyConfigured()) {
+          throw new Error("Browse requires Creepy Crawley (CREEPY_CRAWLEY_API_KEY). Playwright must be enabled on that service.");
+        }
+        await onProgress?.({
+          type: "tool_progress",
+          tool: "browse",
+          stage: "browse_running",
+          actionCount: Array.isArray(args.actions) ? args.actions.length : 0
+        } as ProgressEvent);
+        result = await creepyBrowse({
+          actions: (args.actions as Array<Record<string, unknown>>).map((a) => ({
+            type: String(a.type),
+            url: typeof a.url === "string" ? a.url : undefined,
+            selector: typeof a.selector === "string" ? a.selector : undefined,
+            text: typeof a.text === "string" ? a.text : undefined,
+            key: typeof a.key === "string" ? a.key : undefined,
+            ms: typeof a.ms === "number" ? a.ms : undefined,
+            timeout_ms: typeof a.timeout_ms === "number" ? a.timeout_ms : undefined,
+            state: typeof a.state === "string" ? a.state : undefined,
+            tab: typeof a.tab === "number" ? a.tab : undefined,
+            clear: typeof a.clear === "boolean" ? a.clear : undefined,
+            full_page: typeof a.full_page === "boolean" ? a.full_page : undefined
+          })),
+          session_id: typeof args.session_id === "string" ? args.session_id : undefined
+        });
+        break;
+      }
       case "file_io":
         result = await fileIO(telegramId, args as Parameters<typeof fileIO>[1], reportToolProgress);
         break;
@@ -284,6 +329,7 @@ export function isReadOnlyCall(call: ToolCallInput): boolean {
     switch (call.function.name) {
       case "web_search":
       case "fetch":
+      case "browse":
         return true;
       case "file_io":
         return ["read", "grep", "list"].includes(String(args.operation));
