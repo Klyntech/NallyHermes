@@ -584,7 +584,7 @@ export async function runAgent(
   });
   const [pack, prepared] = await Promise.all([
     packPromise,
-    prepareRequest(history, userMessage, telegramId)
+    prepareRequest(history, userMessage, telegramId, channel)
   ]);
   const messages = [...prepared.messages];
   messages.push({ role: "system", content: formatContextPackForModel(pack) });
