@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import type { AgentBrain, ComputerRequest, ComputerResponse, SessionRecord, ToolDefinition, ToolResult } from "./types.js";
+import type { AgentBrain, ComputerRequest, ComputerResponse, SessionRecord, ToolDefinition, ToolName, ToolResult } from "./types.js";
 import { defaultPolicy, type ToolPolicy } from "./policy.js";
-import { SessionStore } from "./sessions.js";
+import { SessionNotFoundError, SessionStore } from "./sessions.js";
 import { createTools } from "./tools.js";
 import { Workspace } from "./workspace.js";
 
@@ -23,8 +23,17 @@ export class NallPuter {
     await mkdir(this.workspacesRoot, { recursive: true, mode: 0o700 });
   }
 
+  /** Tools and whether the active policy enables them (for clients that want to explain a refusal). */
+  toolCatalog(): { name: ToolName; description: string; enabled: boolean }[] {
+    return createTools(new Workspace(this.workspacesRoot), this.policy).map(({ name, description }) => ({
+      name,
+      description,
+      enabled: this.policy.allowedTools.has(name)
+    }));
+  }
+
   async handle(request: ComputerRequest): Promise<ComputerResponse> {
-    const session = request.sessionId ? await this.sessions.load(request.sessionId) : await this.newSession();
+    const session = await this.resolveSession(request.sessionId);
     const workspace = new Workspace(session.workspace);
     const tools = createTools(workspace, this.policy);
     const brainResponse = await this.brain.respond({
@@ -37,8 +46,23 @@ export class NallPuter {
     return { session: updated, message: brainResponse.message, toolResults };
   }
 
-  private async newSession(): Promise<SessionRecord> {
-    const session = await this.sessions.create(join(this.workspacesRoot, randomUUID()));
+  /**
+   * No id: a new session with a generated id. A valid id that exists: that session. A valid id that
+   * does not exist (first use by a client with its own key, or the disk was wiped by a redeploy):
+   * a new session is created under that id. An invalid id throws InvalidSessionIdError.
+   */
+  private async resolveSession(sessionId?: string): Promise<SessionRecord> {
+    if (!sessionId) return this.newSession();
+    try {
+      return await this.sessions.load(sessionId);
+    } catch (error) {
+      if (error instanceof SessionNotFoundError) return this.newSession(sessionId);
+      throw error;
+    }
+  }
+
+  private async newSession(id?: string): Promise<SessionRecord> {
+    const session = await this.sessions.create(join(this.workspacesRoot, randomUUID()), id);
     await new Workspace(session.workspace).initialize();
     return session;
   }
@@ -46,10 +70,10 @@ export class NallPuter {
   /** Direct tool execution for tests and supervisors (still policy-gated). */
   async runTool(request: {
     sessionId?: string;
-    name: import("./types.js").ToolName;
+    name: ToolName;
     input?: Record<string, unknown>;
   }): Promise<ComputerResponse> {
-    const session = request.sessionId ? await this.sessions.load(request.sessionId) : await this.newSession();
+    const session = await this.resolveSession(request.sessionId);
     const workspace = new Workspace(session.workspace);
     const tools = createTools(workspace, this.policy);
     const toolResults = await this.executeCalls(
