@@ -37,7 +37,7 @@ export type ApprovalNeededResult = {
 /** tool name → operations that mutate external or durable state */
 const WRITE_OPS: Record<string, ReadonlySet<string> | "*"> = {
   file_io: new Set(["write"]),
-  run_command: "*", // every invocation is a write / side effect
+  bash: "*", // every invocation is a write / side effect
   memory: new Set(["remember", "forget", "update"]),
   github: "*", // non-readOnly ops checked via connector readOnly flag
   notion: new Set(["create_page", "append_blocks", "update_page"]),
@@ -48,7 +48,7 @@ export function isWriteOperation(toolName: string, args: Record<string, unknown>
   const spec = WRITE_OPS[toolName];
   if (!spec) return false;
 
-  if (toolName === "run_command") {
+  if (toolName === "bash") {
     return true;
   }
 
