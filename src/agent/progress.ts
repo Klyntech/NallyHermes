@@ -158,7 +158,7 @@ export function displayProgress(event: ProgressEvent): ProgressDisplay | null {
             write: "Writing",
             list: "Listing"
           };
-          return { text: `${labels[event.operation] ?? "Working on"} ${short(event.path, 90)}…` };
+          return { text: `${labels[String(event.operation ?? "")] ?? "Working on"} ${short(String(event.path ?? ""), 90)}…` };
         }
         case "memory":
           return {
