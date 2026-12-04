@@ -36,6 +36,7 @@ import { ingestAcademicDocument } from "./academic/ingestion.js";
 import { updateAcademicDocumentMetadata } from "./academic/store.js";
 import {
   claimPendingApproval,
+  getLatestPendingForUser,
   getPendingApproval,
   grantAlwaysAllow,
   isPendingExpired,
@@ -50,11 +51,19 @@ const bot = new Bot(config.TELEGRAM_BOT_TOKEN);
 
 async function notifyApprovalIfNeeded(chatId: number | undefined, event: ProgressEvent): Promise<boolean> {
   if (!chatId) return false;
-  const stage = (event as { stage?: string }).stage;
-  if (stage !== "approval_required") return false;
-  const pendingId = (event as { pending_id?: string }).pending_id;
+  if (event.type !== "tool_progress" || event.stage !== "approval_required") return false;
+  const pendingId = event.pending_id;
   if (!pendingId) return false;
-  await sendApprovalKeyboard(chatId, pendingId, (event as { summary?: string }).summary ?? "Write operation");
+  try {
+    await sendApprovalKeyboard(chatId, pendingId, event.summary ?? "Write operation");
+    console.info("approval.keyboard_sent", JSON.stringify({ chatId, pending_id: pendingId }));
+  } catch (error) {
+    console.error("approval.keyboard_failed", JSON.stringify({
+      chatId,
+      pending_id: pendingId,
+      error: error instanceof Error ? error.message : String(error)
+    }));
+  }
   return true;
 }
 
@@ -69,8 +78,7 @@ async function sendApprovalKeyboard(
     .text("Always Allow", `appr:always:${pendingId}`);
   await bot.api.sendMessage(
     chatId,
-    `Approval needed
-${summary}`,
+    `Approval needed\n${summary}\n\nTap a button below, or reply with yes / no / always.`,
     { reply_markup: keyboard }
   );
 }
@@ -80,6 +88,125 @@ async function saveApprovalContinuation(telegramId: string, answer: string | nul
   const conversationId = await getOrCreateConversation(telegramId, telegramId);
   await completeLatestAwaitingMessage(conversationId, answer);
   publishMobileActivity(telegramId, { type: "response_ready" });
+}
+
+/** Map common short replies onto the three approval decisions. */
+function parseTextApprovalDecision(text: string): "deny" | "allow" | "always" | null {
+  const t = text.trim().toLowerCase();
+  if (!t || t.length > 32) return null;
+  if (/^(no|n|deny|cancel|stop|reject)$/i.test(t)) return "deny";
+  if (/^(yes|y|ok|okay|allow|approve|go|do it|proceed)$/i.test(t)) return "allow";
+  if (/^(always|always allow|always approve|remember)$/i.test(t)) return "always";
+  return null;
+}
+
+/**
+ * Text-path fallback when the inline keyboard did not appear or the user prefers typing.
+ * Returns true when a pending approval was found and handled (caller should stop).
+ */
+async function handleTextApprovalDecision(
+  ctx: { chat: { id: number }; reply: (text: string) => Promise<unknown> },
+  telegramId: string,
+  decision: "deny" | "allow" | "always"
+): Promise<boolean> {
+  const pending = await getLatestPendingForUser(telegramId);
+  if (!pending) return false;
+
+  if (decision === "deny") {
+    await markPending(pending.id, "denied");
+    const resumeRequest = typeof pending.arguments.__resume_request === "string"
+      ? pending.arguments.__resume_request
+      : undefined;
+    if (!resumeRequest) {
+      await ctx.reply(`Denied: ${pending.summary}`);
+      return true;
+    }
+    await ctx.reply("Denied. Continuing your request…");
+    const continuation = await respond(
+      [],
+      [
+        "Continue the user's previously paused request through the orchestra.",
+        "The requested mutation was denied. Do not retry or re-execute it.",
+        `Original request: ${resumeRequest}`,
+        `Denied operation: ${pending.summary}`,
+        "Explain the limitation briefly and finish the request using only safe verified information."
+      ].join("\n\n"),
+      telegramId,
+      async (event) => {
+        publishMobileActivity(telegramId, event);
+        await notifyApprovalIfNeeded(ctx.chat.id, event);
+      }
+    );
+    await saveApprovalContinuation(telegramId, continuation);
+    if (continuation !== null) await ctx.reply(continuation);
+    return true;
+  }
+
+  if (!(await claimPendingApproval(pending.id))) {
+    await ctx.reply("This approval was already processed.");
+    return true;
+  }
+
+  if (decision === "always") {
+    await grantAlwaysAllow(telegramId, pending.provider, pending.operation);
+  }
+
+  try {
+    const pendingArguments = pending.arguments as Record<string, unknown>;
+    const resumeRequest = typeof pendingArguments.__resume_request === "string"
+      ? pendingArguments.__resume_request
+      : undefined;
+    const args: Record<string, unknown> = { ...pendingArguments, approved: true };
+    const tool = typeof args.tool === "string" ? args.tool : pending.provider;
+    const { tool: _t, __resume_request: _resume, ...rest } = args as Record<string, unknown> & { tool?: string; __resume_request?: string };
+    let result: unknown;
+    if (tool === "notion" || tool === "gmail" || tool === "nallputer") {
+      const name = String(rest.name ?? pending.operation);
+      const callArgs = (rest.arguments as Record<string, unknown>) ?? rest;
+      result = await callV22Operation(tool, name, callArgs, true);
+    } else if (tool === "github") {
+      result = await callGitHubOperation(String(rest.name ?? pending.operation), (rest.arguments as Record<string, unknown>) ?? {}, true);
+    } else if (tool === "file_io") {
+      result = await fileIO(telegramId, rest as Parameters<typeof fileIO>[1]);
+    } else if (tool === "memory") {
+      result = await memoryTool(telegramId, rest as Parameters<typeof memoryTool>[1]);
+    } else if (tool === "schedule") {
+      result = await scheduleTool(telegramId, rest as Parameters<typeof scheduleTool>[1]);
+    } else if (tool === "workflow") {
+      result = await workflowTool(telegramId, rest as Parameters<typeof workflowTool>[1]);
+    } else if (tool === "calendar") {
+      result = await calendarTool(telegramId, rest as unknown as Parameters<typeof calendarTool>[1]);
+    } else {
+      throw new Error(`Cannot execute approved tool: ${tool}`);
+    }
+    await markPending(pending.id, "executed", { result: result as Record<string, unknown> });
+    const label = decision === "always" ? "Always allowed and executed" : "Allowed and executed";
+    await ctx.reply(`${label}: ${pending.summary}`);
+    if (resumeRequest) {
+      const continuation = await respond(
+        [],
+        [
+          "Continue the user's previously paused request through the orchestra.",
+          "The requested mutation was approved and has already been executed. Do not run it again.",
+          `Original request: ${resumeRequest}`,
+          `Executed operation: ${pending.summary}`,
+          "Summarise the result and finish any remaining non-mutating work."
+        ].join("\n\n"),
+        telegramId,
+        async (event) => {
+          publishMobileActivity(telegramId, event);
+          await notifyApprovalIfNeeded(ctx.chat.id, event);
+        }
+      );
+      await saveApprovalContinuation(telegramId, continuation);
+      if (continuation !== null) await ctx.reply(continuation);
+    }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    await markPending(pending.id, "failed", { error: message });
+    await ctx.reply(`Approved but failed: ${pending.summary}\n${message}`);
+  }
+  return true;
 }
 
 
@@ -911,6 +1038,14 @@ bot.on("message:text", async (ctx) => {
       }
       return;
     }
+  }
+
+  // 3) Text fallback for pending tool approvals (yes / no / allow / deny / always).
+  //    Buttons are preferred; this path covers cases where the inline keyboard did not appear.
+  const textDecision = parseTextApprovalDecision(ctx.message.text);
+  if (textDecision) {
+    const handled = await handleTextApprovalDecision(ctx, telegramId, textDecision);
+    if (handled) return;
   }
 
   const historyKey = conversationKey(ctx.chat.id, ctx.from.id);
