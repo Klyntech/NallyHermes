@@ -159,7 +159,7 @@ async function executeToolCallOnce(
         summary: gated.summary,
         provider: gated.provider,
         operation: gated.operation
-      } as Parameters<NonNullable<typeof onProgress>>[0]);
+      });
       return { role: "tool", tool_call_id: call.id, content: JSON.stringify(gated) };
     }
     if (alreadyApproved || shouldForceApprovedFlag(call.function.name, args)) {
