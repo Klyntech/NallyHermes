@@ -169,6 +169,23 @@ async function runPlannedStep(
           });
         }
       }
+      // Mutation gate: if any tool requires approval, stop this step immediately.
+      // The Telegram layer already received the approval_required progress event.
+      const approval = results
+        .map((result) => {
+          try { return JSON.parse(String(result.content)) as { status?: string; pending_id?: string }; } catch { return null; }
+        })
+        .find((result) => result?.status === "needs_approval" && result.pending_id);
+      if (approval?.pending_id) {
+        return {
+          id: step.id,
+          task: step.task,
+          status: "partial" as const,
+          toolRounds,
+          answer: "",
+          failureReason: "Waiting for user approval of a write operation."
+        };
+      }
       if (hadToolErrors) {
         await onProgress?.({ type: "recovery_adjusting" });
         messages.push({
