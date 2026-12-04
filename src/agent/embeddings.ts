@@ -1,8 +1,17 @@
 /**
- * Hosted embeddings for native RAG (NVIDIA NIM OpenAI-compatible API).
- * No LightRAG. Fail-open: callers treat empty vectors as "embeddings unavailable".
+ * Hosted embeddings for native RAG (NVIDIA NIM).
+ * Models: nvidia/nemotron-3.5-embed-1b (2048-d) or nvidia/nemotron-3.5-embed-8b (4096-d).
+ *
+ * Neon / pgvector note:
+ * - HNSW/IVFFlat on type `vector` max 2000 dimensions.
+ * - `halfvec` indexes up to 4000 dimensions.
+ * - 2048-d (embed-1b) exceeds vector index limit → we store JSON (+ optional halfvec later)
+ *   and rank with in-process cosine at personal-memory scale. Avoid embed-8b (4096)
+ *   unless you accept halfvec-only or no ANN index.
  */
 import { config } from "../config.js";
+
+export type EmbedInputType = "query" | "passage" | "document";
 
 export function embeddingsEnabled(): boolean {
   return Boolean(config.EMBEDDING_ENABLED && config.NVIDIA_NIM_API_KEY);
@@ -12,15 +21,19 @@ export function embeddingDimensions(): number {
   return config.EMBEDDING_DIM;
 }
 
-export async function embedTexts(texts: string[]): Promise<number[][]> {
+/** Prefer embed-1b (2048). embed-8b (4096) is harder on Neon indexes. */
+export function recommendedEmbeddingModel(): string {
+  return config.EMBEDDING_MODEL;
+}
+
+export async function embedTexts(
+  texts: string[],
+  inputType: EmbedInputType = "passage"
+): Promise<number[][]> {
   if (!embeddingsEnabled() || texts.length === 0) return [];
   const inputs = texts.map((t) => t.replace(/\s+/g, " ").trim().slice(0, 8000)).filter(Boolean);
   if (!inputs.length) return [];
 
-  const url = new URL("/embeddings", config.NVIDIA_NIM_BASE_URL.endsWith("/")
-    ? config.NVIDIA_NIM_BASE_URL
-    : config.NVIDIA_NIM_BASE_URL + "/");
-  // NVIDIA integrate API often uses /v1/embeddings on base
   const endpoint = `${config.NVIDIA_NIM_BASE_URL.replace(/\/$/, "")}/embeddings`;
 
   const response = await fetch(endpoint, {
@@ -33,7 +46,9 @@ export async function embedTexts(texts: string[]): Promise<number[][]> {
     body: JSON.stringify({
       model: config.EMBEDDING_MODEL,
       input: inputs,
-      encoding_format: "float"
+      encoding_format: "float",
+      // Nemotron 3.5 embed requires input_type (query vs passage/document)
+      input_type: inputType === "query" ? "query" : "passage"
     }),
     signal: AbortSignal.timeout(config.EMBEDDING_TIMEOUT_MS)
   });
@@ -58,12 +73,16 @@ export async function embedTexts(texts: string[]): Promise<number[][]> {
 
 export async function embedQuery(text: string): Promise<number[] | null> {
   try {
-    const [vec] = await embedTexts([text]);
+    const [vec] = await embedTexts([text], "query");
     return vec?.length ? vec : null;
   } catch (error) {
     console.warn("embedQuery failed:", error);
     return null;
   }
+}
+
+export async function embedPassages(texts: string[]): Promise<number[][]> {
+  return embedTexts(texts, "passage");
 }
 
 /** Simple character chunker with overlap for document RAG. */
