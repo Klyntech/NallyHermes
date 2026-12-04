@@ -11,6 +11,7 @@ export type ToolProgressEvent =
   | { type: "tool_progress"; tool: "gmail"; stage: "gmail_working" }
   | { type: "tool_progress"; tool: "nallputer"; stage: "nallputer_working" }
   | { type: "tool_progress"; tool: "calendar"; stage: "calendar_working" }
+  | { type: "tool_progress"; tool: "browse"; stage: "browse_running"; actionCount?: number }
   /** Emitted by the universal mutation gate for any write-capable tool. */
   | {
       type: "tool_progress";
@@ -124,6 +125,10 @@ function toolStatus(tool: string, args: Record<string, unknown>): string {
       return dispatcherStatus("Gmail", args);
     case "nallputer":
       return dispatcherStatus("Nallputer", args);
+    case "browse": {
+      const n = Array.isArray(args.actions) ? args.actions.length : 0;
+      return n > 0 ? `Browsing (${n} steps)…` : "Browsing…";
+    }
     default:
       return "Working…";
   }
@@ -211,6 +216,13 @@ export function displayProgress(event: ProgressEvent): ProgressDisplay | null {
           return { text: "Working with Nallputer…" };
         case "calendar":
           return { text: "Working with calendar…" };
+        case "browse":
+          return {
+            text:
+              typeof event.actionCount === "number" && event.actionCount > 0
+                ? `Browsing (${event.actionCount} steps)…`
+                : "Browsing…"
+          };
         default:
           return { text: "Working…" };
       }
