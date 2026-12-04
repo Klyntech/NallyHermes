@@ -3,7 +3,7 @@ import type { ChatCompletionTool } from "openai/resources/index.js";
 /**
  * Production tool surface (v4 slim).
  * - web_search / fetch / browse → Creepy Crawley (+ Tavily hybrid)
- * - file_io / run_command → NallPuter kernel
+ * - file_io / bash → NallPuter kernel
  * - memory → local durable memory
  * - github / notion / gmail → MCP-style dispatchers (list → get → call)
  */
@@ -116,7 +116,7 @@ export const agentTools: ChatCompletionTool[] = [
   {
     type: "function",
     function: {
-      name: "run_command",
+      name: "bash",
       description:
         "Run a bounded shell command on the NallPuter computer kernel. Always requires user approval (Allow / Deny / Always Allow). Prefer file_io for simple file reads/writes. Keep commands short and non-interactive.",
       parameters: {
