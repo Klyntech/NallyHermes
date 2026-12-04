@@ -27,7 +27,13 @@ const schemas = {
     research: z.boolean().optional(),
     topic: z.enum(["general", "news"]).optional(),
     include_domains: z.array(z.string().trim().min(1).max(200)).max(20).optional(),
-    exclude_domains: z.array(z.string().trim().min(1).max(200)).max(20).optional()
+    exclude_domains: z.array(z.string().trim().min(1).max(200)).max(20).optional(),
+    time_range: z.enum(["day", "week", "month", "year"]).optional(),
+    prefer_text: z.boolean().optional(),
+    exclude_video: z.boolean().optional(),
+    boost_domains: z.array(z.string().trim().min(1).max(200)).max(20).optional(),
+    demote_domains: z.array(z.string().trim().min(1).max(200)).max(20).optional(),
+    relevance_mode: z.enum(["balanced", "strict"]).optional()
   }).strict(),
   fetch: z.object({ url: z.string().url().max(2048) }).strict(),
   file_io: z.object({
