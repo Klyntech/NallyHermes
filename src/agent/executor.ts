@@ -205,6 +205,7 @@ export async function executeToolCall(
     approved?: boolean;
     allowedTools?: string[] | null;
     allowMutations?: boolean;
+    resumeRequest?: string;
   }
 ): Promise<ChatCompletionMessageParam> {
   const onProgress = options?.onProgress;
@@ -238,24 +239,13 @@ export async function executeToolCall(
         telegramId,
         toolName,
         args,
-        provider: toolName,
-        operation:
-          toolName === "bash"
-            ? "bash"
-            : typeof args.operation === "string"
-              ? args.operation
-              : toolName,
-        summary:
-          toolName === "bash"
-            ? `bash: ${String(args.command).slice(0, 120)}`
-            : toolName === "file_io"
-              ? `file_io ${String(args.operation)} ${String(args.path ?? ".")}`
-              : `${toolName} ${String(args.operation ?? "")} ${String(args.name ?? "")}`.trim()
+        alreadyApproved: approved,
+        resumeRequest: options?.resumeRequest
       });
-      if (gate?.needs_approval) {
+      if (gate?.status === "needs_approval") {
         await onProgress?.({
           type: "tool_progress",
-          tool: toolName,
+          tool: toolName as "bash" | "file_io" | "memory" | "github" | "notion" | "gmail" | "web_search",
           stage: "approval_required",
           pending_id: gate.pending_id,
           summary: gate.summary,
@@ -401,4 +391,25 @@ export function isReadOnlyCall(call: ToolCallInput): boolean {
   } catch {
     return false;
   }
+}
+
+
+export async function executeToolCalls(
+  calls: ToolCallInput[],
+  telegramId: string,
+  onProgress?: (event: ProgressEvent) => Promise<void> | void,
+  allowedTools?: string[] | null,
+  allowMutations?: boolean,
+  resumeRequest?: string
+): Promise<ChatCompletionMessageParam[]> {
+  return Promise.all(
+    calls.map((call) =>
+      executeToolCall(telegramId, call, {
+        onProgress,
+        allowedTools: allowedTools ?? null,
+        allowMutations,
+        resumeRequest
+      })
+    )
+  );
 }
