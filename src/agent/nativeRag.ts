@@ -19,10 +19,11 @@ import { config } from "../config.js";
 import {
   chunkText,
   embedQuery,
-  embedTexts,
+  embedPassages,
   embeddingsEnabled,
   vectorLiteral
 } from "./embeddings.js";
+import { rerankEnabled, rerankPassages } from "./rerank.js";
 
 const MAX_MEMORY_RESULTS = 8;
 const MAX_MEMORY_FALLBACK_SCAN = 48;
@@ -303,7 +304,29 @@ export async function retrieveMemories(
     vectorMemorySearch(userId, normalizedQuery, limit).catch(() => [] as MemoryHit[])
   ]);
 
-  return mergeHits([...fts, ...sub, ...tokens, ...vectors], limit);
+  const merged = mergeHits([...fts, ...sub, ...tokens, ...vectors], Math.max(limit, 12));
+  if (!rerankEnabled() || merged.length <= 1) {
+    return merged.slice(0, limit);
+  }
+  try {
+    const ranked = await rerankPassages(
+      normalizedQuery,
+      merged.map((h) => h.content),
+      { topK: limit }
+    );
+    const byIndex = new Map(ranked.map((r, order) => [r.index, { order, logit: r.logit }]));
+    return merged
+      .map((hit, index) => {
+        const r = byIndex.get(index);
+        if (!r) return { ...hit, rank_score: hit.rank_score * 0.5 };
+        return { ...hit, rank_score: hit.rank_score * 0.35 + (r.logit + 10) * 0.05 + (1 - r.order / Math.max(1, ranked.length)) * 0.6 };
+      })
+      .sort((a, b) => b.rank_score - a.rank_score)
+      .slice(0, limit);
+  } catch (error) {
+    console.warn("rerankPassages failed; using hybrid scores:", error);
+    return merged.slice(0, limit);
+  }
 }
 
 export async function searchSavedMemories(userId: string, query: string) {
@@ -318,7 +341,7 @@ export async function indexMemoryEmbedding(
 ): Promise<boolean> {
   if (!embeddingsEnabled()) return false;
   try {
-    const [vec] = await embedTexts([content]);
+    const [vec] = await embedPassages([content]);
     if (!vec?.length) return false;
     await db
       .insert(memoryEmbeddings)
@@ -368,7 +391,7 @@ export async function indexDocumentChunks(input: {
   let vectors: number[][] = [];
   if (embeddingsEnabled()) {
     try {
-      vectors = await embedTexts(pieces);
+      vectors = await embedPassages(pieces);
     } catch (error) {
       console.warn("document embed batch failed:", error);
     }
