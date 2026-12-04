@@ -33,12 +33,17 @@ const envSchema = z.object({
   FILE_WORKSPACE: z.string().min(1).default("./workspace"),
   /** Native embeddings for hybrid RAG (pgvector). Off = FTS/token only. */
   EMBEDDING_ENABLED: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
-  EMBEDDING_MODEL: z.string().default("nvidia/nemotron-3-embed-1b"),
+  EMBEDDING_MODEL: z.string().default("nvidia/nemotron-3.5-embed-1b"),
+  /** 2048 for embed-1b. Avoid 4096 (embed-8b) on Neon if you want vector HNSW — limit is 2000 for `vector`, 4000 for halfvec. */
   EMBEDDING_DIM: z.coerce.number().int().min(32).max(8192).default(2048),
   EMBEDDING_TIMEOUT_MS: z.coerce.number().int().min(3_000).max(120_000).default(30_000),
   DOC_CHUNK_CHARS: z.coerce.number().int().min(400).max(8000).default(1800),
   DOC_CHUNK_OVERLAP: z.coerce.number().int().min(0).max(1000).default(200),
   DOC_CHUNK_MAX_PER_DOC: z.coerce.number().int().min(1).max(500).default(80),
+  RERANK_ENABLED: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
+  RERANK_MODEL: z.string().default("nvidia/nemotron-3.5-rerank-8b"),
+  RERANK_URL: z.string().url().default("https://ai.api.nvidia.com/v1/retrieval/nvidia/nemotron-3.5-rerank-8b/reranking"),
+  RERANK_TIMEOUT_MS: z.coerce.number().int().min(2_000).max(120_000).default(15_000),
   GOOGLE_CALENDAR_ENABLED: z.enum(["true", "false"]).default("false").transform((value) => value === "true"),
   GOOGLE_CALENDAR_CLIENT_ID: z.string().optional(),
   GOOGLE_CALENDAR_CLIENT_SECRET: z.string().optional(),
