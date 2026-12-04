@@ -15,7 +15,14 @@ const searchInput = z.object({
   research: z.boolean().default(false),
   topic: z.enum(["general", "news"]).default("general"),
   include_domains: z.array(z.string().min(1).max(200)).max(20).optional(),
-  exclude_domains: z.array(z.string().min(1).max(200)).max(20).optional()
+  exclude_domains: z.array(z.string().min(1).max(200)).max(20).optional(),
+  /** Freshness window forwarded to Creepy Crawley (0.4+). */
+  time_range: z.enum(["day", "week", "month", "year"]).optional(),
+  prefer_text: z.boolean().optional(),
+  exclude_video: z.boolean().optional(),
+  boost_domains: z.array(z.string().min(1).max(200)).max(20).optional(),
+  demote_domains: z.array(z.string().min(1).max(200)).max(20).optional(),
+  relevance_mode: z.enum(["balanced", "strict"]).optional()
 });
 
 export type WebSearchInput = z.input<typeof searchInput>;
@@ -366,15 +373,27 @@ export async function searchWeb(input: WebSearchInput, onProgress?: ToolProgress
           extract_content: extract,
           max_content_results: extract ? Math.min(5, perQuery) : 0,
           include_domains: parsed.include_domains,
-          exclude_domains: parsed.exclude_domains
+          exclude_domains: parsed.exclude_domains,
+          time_range: parsed.time_range,
+          prefer_text: parsed.prefer_text ?? true,
+          exclude_video: parsed.exclude_video ?? true,
+          boost_domains: parsed.boost_domains,
+          demote_domains: parsed.demote_domains,
+          relevance_mode: parsed.relevance_mode ?? "balanced",
+          research_mode: research
         });
         if (!answer && data.answer) answer = data.answer;
         for (const hit of data.results) {
           const mapped = mapHit(hit, retrievedAt);
           if (mapped) mergeHit(mapped);
         }
+        if (Array.isArray(data.providers_used)) {
+          for (const p of data.providers_used) {
+            if (typeof p === "string" && !providersUsed.includes(p)) providersUsed.push(p);
+          }
+        }
       }
-      providersUsed.push("creepy_crawley");
+      if (!providersUsed.includes("creepy_crawley")) providersUsed.push("creepy_crawley");
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error);
       errors.push(`creepy_crawley: ${msg}`);
