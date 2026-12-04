@@ -1205,6 +1205,8 @@ bot.catch((error) => console.error("Telegram bot error:", error));
 console.info("Starting NallyHermes webhook server...");
 await ensureDatabase();
 await oauthStore.ensureOAuthSchema();
+const { loadCreepyCrawleyAgentManual } = await import("./agent/ccManual.js");
+await loadCreepyCrawleyAgentManual();
 await bot.init();
 await bot.api.setMyCommands([
   { command: "start", description: "Start NallyHermes" },
