@@ -148,11 +148,16 @@ async function runPlannedStep(
         functionCalls as ToolCallInput[],
         telegramId,
         onProgress,
-        allowedTools,
+        allowedTools ? [...allowedTools] : null,
         false,
         resumeRequest
       );
-      const resultById = new Map(results.map((result) => [result.tool_call_id, result]));
+      const resultById = new Map(
+        results.map((result) => [
+          "tool_call_id" in result ? String(result.tool_call_id) : "",
+          result
+        ])
+      );
       let hadToolErrors = false;
       for (const call of evaluation.calls) {
         if (call.type === "function") {
@@ -721,11 +726,16 @@ export async function runAgent(
       functionCalls as ToolCallInput[],
       telegramId,
       reportProgress,
-      workflowAllowedTools,
+      workflowAllowedTools ? [...workflowAllowedTools] : null,
       Boolean(workflowApprovalPolicy),
       userMessage
     );
-    const resultById = new Map(results.map((result) => [result.tool_call_id, result]));
+    const resultById = new Map(
+      results.map((result) => [
+        "tool_call_id" in result ? String(result.tool_call_id) : "",
+        result
+      ])
+    );
     let hadToolErrors = false;
     for (const call of evaluation.calls) {
       if (call.type === "function") {
