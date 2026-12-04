@@ -403,12 +403,13 @@ export async function indexDocumentChunks(input: {
   for (let i = 0; i < pieces.length; i++) {
     const emb = vectors[i];
     if (emb?.length) embedded += 1;
+    const piece = pieces[i] ?? "";
     await db.insert(documentChunks).values({
       userId: input.userId,
       documentId: input.documentId,
       chunkIndex: i,
-      content: pieces[i],
-      tokenEstimate: Math.ceil(pieces[i].length / 4),
+      content: piece,
+      tokenEstimate: Math.ceil(piece.length / 4),
       embeddingJson: emb?.length ? emb : null,
       model: emb?.length ? config.EMBEDDING_MODEL : null,
       dims: emb?.length ?? null
