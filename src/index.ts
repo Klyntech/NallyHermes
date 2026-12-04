@@ -73,8 +73,8 @@ async function sendApprovalKeyboard(
   summary: string
 ): Promise<void> {
   const keyboard = new InlineKeyboard()
-    .text("Deny", `appr:deny:${pendingId}`)
     .text("Allow", `appr:allow:${pendingId}`)
+    .text("Deny", `appr:deny:${pendingId}`)
     .text("Always Allow", `appr:always:${pendingId}`);
   await bot.api.sendMessage(
     chatId,
