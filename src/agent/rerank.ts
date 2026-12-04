@@ -62,6 +62,6 @@ export async function rerankPassages(
   return rankings.map((r) => ({
     index: r.index,
     logit: r.logit,
-    text: passages[r.index]
+    text: passages[r.index] ?? ""
   }));
 }
