@@ -7,7 +7,6 @@ import { and, desc, eq } from "drizzle-orm";
 import { db } from "../db/client.js";
 import { approvalGrants, pendingApprovals } from "../db/schema.js";
 import { getGitHubOperation } from "../connectors/github.js";
-import { isDeskDearWriteOperation } from "./deskdear.js";
 
 export type ApprovalDecision = "deny" | "allow" | "always";
 
@@ -37,28 +36,28 @@ export type ApprovalNeededResult = {
 
 /** tool name → operations that mutate external or durable state */
 const WRITE_OPS: Record<string, ReadonlySet<string> | "*"> = {
-  file_io: new Set(["write", "edit", "delete", "mkdir"]),
+  file_io: new Set(["write"]),
+  run_command: "*", // every invocation is a write / side effect
   memory: new Set(["remember", "forget", "update"]),
-  schedule: new Set(["create", "update", "cancel", "delete"]),
-  workflow: new Set(["create", "update", "delete", "start", "stop"]),
-  calendar: new Set(["create", "update", "delete"]),
-  github: "*", // non-readOnly ops checked via approved flag path; treat call_operation as gated when not read-only list
+  github: "*", // non-readOnly ops checked via connector readOnly flag
   notion: new Set(["create_page", "append_blocks", "update_page"]),
-  gmail: new Set(["create_draft", "update_draft", "send_draft", "modify_message"]),
-  nallputer: new Set(["write_file", "run_command", "run_tests", "run_build", "restart_service"]),
-  deskdear: "*" // non-readOnly ops via isDeskDearWriteOperation
+  gmail: new Set(["create_draft", "update_draft", "send_draft", "modify_message"])
 };
 
 export function isWriteOperation(toolName: string, args: Record<string, unknown>): boolean {
   const spec = WRITE_OPS[toolName];
   if (!spec) return false;
 
-  if (toolName === "file_io" || toolName === "memory" || toolName === "schedule" || toolName === "workflow" || toolName === "calendar") {
+  if (toolName === "run_command") {
+    return true;
+  }
+
+  if (toolName === "file_io" || toolName === "memory") {
     const op = typeof args.operation === "string" ? args.operation : "";
     return spec instanceof Set ? spec.has(op) : false;
   }
 
-  if (toolName === "notion" || toolName === "gmail" || toolName === "nallputer") {
+  if (toolName === "notion" || toolName === "gmail") {
     const op = typeof args.name === "string" ? args.name : typeof args.operation === "string" ? args.operation : "";
     // list/get are not writes
     if (args.operation === "list_operations" || args.operation === "get_operation") return false;
@@ -80,15 +79,6 @@ export function isWriteOperation(toolName: string, args: Record<string, unknown>
         return true;
       }
     }
-  }
-
-  if (toolName === "deskdear") {
-    if (args.operation === "list_operations" || args.operation === "get_operation") return false;
-    if (args.operation === "call_operation") {
-      const name = typeof args.name === "string" ? args.name : "";
-      return isDeskDearWriteOperation(name);
-    }
-    return false;
   }
 
   return false;
