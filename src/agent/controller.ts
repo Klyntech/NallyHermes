@@ -43,7 +43,7 @@ function historyUsedResearchTools(messages: ChatCompletionMessageParam[]): boole
     if (!toolCalls) continue;
     for (const call of toolCalls) {
       const name = call.function?.name;
-      if (name === "web_search" || name === "fetch" || name === "github" || name === "academic") return true;
+      if (name === "web_search" || name === "fetch" || name === "browse" || name === "github") return true;
     }
   }
   return false;
@@ -505,8 +505,9 @@ export async function runAgent(
     if (signal?.aborted) throw signal.reason ?? new DOMException("The operation was aborted", "AbortError");
   };
   throwIfAborted();
-  const academicSourceCheck = requiresAcademicSourceCheck(userMessage);
-  const forceAcademicTool = academicSourceCheck && (!workflowAllowedTools || workflowAllowedTools.has("academic"));
+  // Academic library tool removed from the production surface; keep gate helper inert.
+  const academicSourceCheck = false;
+  const forceAcademicTool = false;
   const route = routeRequest(userMessage, { channel, responseStyle });
   const tier = budgetForComplexity(route.complexity, {
     maxModelRounds: config.AGENT_MAX_MODEL_ROUNDS,
