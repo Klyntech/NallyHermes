@@ -341,7 +341,7 @@ export async function executeToolCall(
   } catch (error) {
     await onProgress?.({ type: "tool_error", tool: toolName });
     const message = error instanceof Error ? error.message : String(error);
-    const failure = classifyFailure(error);
+    const failure = classifyFailure(message);
     return {
       role: "tool",
       tool_call_id: call.id,
