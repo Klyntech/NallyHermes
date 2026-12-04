@@ -31,15 +31,14 @@ const envSchema = z.object({
   WEBHOOK_SECRET: z.string().min(32).regex(/^[A-Za-z0-9_-]+$/),
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
   FILE_WORKSPACE: z.string().min(1).default("./workspace"),
-  LIGHTRAG_ENABLED: z.enum(["true", "false"]).default("false").transform((value) => value === "true"),
-  LIGHTRAG_URL: z.string().url().default("http://127.0.0.1:9621"),
-  LIGHTRAG_API_TOKEN: z.string().optional(),
-  LIGHTRAG_LLM_MODEL: z.string().optional(),
-  LIGHTRAG_EMBEDDING_MODEL: z.string().default("nvidia/nemotron-3-embed-1b"),
-  LIGHTRAG_EMBEDDING_DIM: z.coerce.number().int().min(1).max(8192).default(2048),
-  LIGHTRAG_WORKING_DIR: z.string().min(1).default("./lightrag_data"),
-  LIGHTRAG_REQUEST_TIMEOUT_MS: z.coerce.number().int().min(60_000).max(1_800_000).default(1_800_000),
-  LIGHTRAG_QUERY_TIMEOUT_MS: z.coerce.number().int().min(250).max(10_000).default(2_000),
+  /** Native embeddings for hybrid RAG (pgvector). Off = FTS/token only. */
+  EMBEDDING_ENABLED: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
+  EMBEDDING_MODEL: z.string().default("nvidia/nemotron-3-embed-1b"),
+  EMBEDDING_DIM: z.coerce.number().int().min(32).max(8192).default(2048),
+  EMBEDDING_TIMEOUT_MS: z.coerce.number().int().min(3_000).max(120_000).default(30_000),
+  DOC_CHUNK_CHARS: z.coerce.number().int().min(400).max(8000).default(1800),
+  DOC_CHUNK_OVERLAP: z.coerce.number().int().min(0).max(1000).default(200),
+  DOC_CHUNK_MAX_PER_DOC: z.coerce.number().int().min(1).max(500).default(80),
   GOOGLE_CALENDAR_ENABLED: z.enum(["true", "false"]).default("false").transform((value) => value === "true"),
   GOOGLE_CALENDAR_CLIENT_ID: z.string().optional(),
   GOOGLE_CALENDAR_CLIENT_SECRET: z.string().optional(),
@@ -129,23 +128,6 @@ const envSchema = z.object({
       path: ["DEFAULT_TIMEZONE"],
       message: "DEFAULT_TIMEZONE must be a valid IANA timezone."
     });
-  }
-
-  if (env.LIGHTRAG_ENABLED) {
-    if (!env.LIGHTRAG_API_TOKEN || env.LIGHTRAG_API_TOKEN.length < 32) {
-      context.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["LIGHTRAG_API_TOKEN"],
-        message: "LIGHTRAG_API_TOKEN must contain at least 32 characters when LightRAG is enabled."
-      });
-    }
-    if (!env.LIGHTRAG_LLM_MODEL?.trim()) {
-      context.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["LIGHTRAG_LLM_MODEL"],
-        message: "LIGHTRAG_LLM_MODEL is required when LightRAG is enabled."
-      });
-    }
   }
 
   if (env.VOICE_ENABLED) {
