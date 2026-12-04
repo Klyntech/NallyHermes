@@ -27,7 +27,6 @@ import { checkMemoryPipeline, startScheduleWorker } from "./agent/tools/extended
 import { startWorkflowWorker } from "./agent/workflows.js";
 import { editFormatted, replyFormatted } from "./telegram/presentation.js";
 import { formatIngestionGuidance, looksLikeStructuredLabel, parseIngestionCaption } from "./telegram/ingestionMeta.js";
-import { benchmarkRerankers } from "./agent/lightRag.js";
 import { displayProgress } from "./agent/progress.js";
 import { getDefaultTimezone, getUserTimezone, setUserTimezone } from "./agent/clock.js";
 import type { ProgressEvent } from "./agent/progress.js";
@@ -487,7 +486,7 @@ async function applyPendingLabel(
 
 const webhookPath = `/telegram/${config.WEBHOOK_SECRET}`;
 
-const helpText = "# NallyHermes\nYour AI assistant.\n\nI can answer questions, search the web, fetch pages, manage your workspace and memories, and create reminders.\n\n## Commands\n/start — start the bot\n/help — show this help\n/mobile — pair the Android app securely\n/linknallyaccount — link Google or GitHub so the app signs in without a code\n/memorycheck — test memory storage, retrieval and deletion\n/rerankbench — benchmark NVIDIA reranker latency\n/timezone — view or set your timezone";
+const helpText = "# NallyHermes\nYour AI assistant.\n\nI can answer questions, search the web, fetch pages, manage your workspace and memories, and create reminders.\n\n## Commands\n/start — start the bot\n/help — show this help\n/mobile — pair the Android app securely\n/linknallyaccount — link Google or GitHub so the app signs in without a code\n/memorycheck — test native memory retrieval\n/rerankbench — benchmark NVIDIA reranker latency\n/timezone — view or set your timezone";
 
 
 bot.on("callback_query:data", async (ctx) => {
@@ -761,7 +760,7 @@ bot.command("memorycheck", async (ctx) => {
       deleted: boolean; absent_after_delete: boolean; success: boolean;
     };
     const lines = [
-      "# LightRAG pipeline check",
+      "# Native memory pipeline check",
       `Workspace initialized: ${result.initialized ? "PASS" : "FAIL"}`,
       `Temporary memory written: ${result.written ? "PASS" : "FAIL"}`,
       `Temporary memory retrieved: ${result.read ? "PASS" : "FAIL"}`,
@@ -778,43 +777,13 @@ bot.command("memorycheck", async (ctx) => {
     html: (text, options) => ctx.reply(text, options)
   }, lines.join("\n"));
   } catch (error) {
-    console.error("LightRAG pipeline diagnostic failed:", error);
-    await ctx.reply("Memory pipeline check failed. Check the Render logs for the LightRAG diagnostic error.");
+    console.error("Native memory pipeline diagnostic failed:", error);
+    await ctx.reply("Memory pipeline check failed. Check the Render logs for the memory diagnostic error.");
   }
 });
 
 bot.command("rerankbench", async (ctx) => {
-  await ctx.reply("Benchmarking rerankers…");
-  try {
-    const result = await benchmarkRerankers();
-    const lines = ["NVIDIA reranker benchmark", "Passages: " + result.query_passages];
-    for (const [model, endpoint] of Object.entries(result.endpoints)) lines.push(model + " endpoint: " + endpoint);
-    for (const [model, metrics] of Object.entries(result.results)) {
-      lines.push(model);
-      if (metrics.ok) {
-        lines.push(
-          "Median: " + metrics.median_ms + " ms",
-          "P95: " + metrics.p95_ms + " ms",
-          "Returned: " + (metrics.returned ?? "unknown") + " rankings"
-        );
-        if (metrics.response_keys?.length) lines.push("Response fields: " + metrics.response_keys.join(", "));
-        for (const item of (metrics.ranking_preview ?? []).slice(0, 6)) {
-          const score = typeof item.score === "number" ? " [" + item.score + "]" : "";
-          lines.push("#" + item.index + score + ": " + (item.passage ?? "Passage text unavailable"));
-        }
-      } else lines.push("FAILED: " + (metrics.error || "No successful response; inspect Render logs"));
-    }
-    await replyFormatted({
-    rich: (rich_message) =>
-      "replyWithRichMessage" in ctx && typeof (ctx as { replyWithRichMessage?: Function }).replyWithRichMessage === "function"
-        ? (ctx as { replyWithRichMessage: (m: unknown) => Promise<unknown> }).replyWithRichMessage(rich_message)
-        : ctx.api.sendRichMessage(ctx.chat.id, rich_message),
-    html: (text, options) => ctx.reply(text, options)
-  }, "## NVIDIA reranker benchmark\n\n" + lines.slice(1).join("\n"));
-  } catch (error) {
-    console.error("Reranker benchmark failed:", error);
-    await ctx.reply("Benchmark failed. Check Render logs and NIM configuration.");
-  }
+  await ctx.reply("Rerank benchmark was removed with LightRAG. Native RAG does not use an external reranker.");
 });
 
 bot.on("message:document", async (ctx) => {
@@ -1214,8 +1183,7 @@ await bot.api.setMyCommands([
   { command: "mobile", description: "Pair the NallyHermes Android app" },
   { command: "linknallyaccount", description: "Link Google or GitHub to sign in to the app" },
   { command: "timezone", description: "View or change your timezone" },
-  { command: "memorycheck", description: "Test memory storage, retrieval and deletion" },
-  { command: "rerankbench", description: "Benchmark NVIDIA reranker latency" }
+  { command: "memorycheck", description: "Test native memory retrieval" }
 ]);
 
 const server = createServer((req, res) => {
