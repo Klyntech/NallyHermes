@@ -15,7 +15,7 @@ const envSchema = z.object({
   ),
   NVIDIA_NIM_API_KEY: z.string().min(1),
   NVIDIA_NIM_BASE_URL: z.string().url().default("https://integrate.api.nvidia.com/v1"),
-  NVIDIA_NIM_MODEL: z.string().default("nvidia/nemotron-3.5-super-vl-120b-a12b"),
+  NVIDIA_NIM_MODEL: z.string().default("nvidia/nemotron-3.5-lightning-30b-a3b"),
   DATABASE_URL: z.string().min(1),
   DEFAULT_TIMEZONE: z.string().default("Africa/Lagos"),
   TAVILY_API_KEY: z.string().optional(),
