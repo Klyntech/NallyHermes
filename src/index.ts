@@ -77,7 +77,7 @@ async function sendApprovalKeyboard(
     .text("Always Allow", `appr:always:${pendingId}`);
   await bot.api.sendMessage(
     chatId,
-    `Approval needed\n${summary}\n\nTap a button below, or reply with yes / no / always.`,
+    `Approval needed\n${summary}`,
     { reply_markup: keyboard }
   );
 }
@@ -1111,6 +1111,18 @@ bot.on("message:text", async (ctx) => {
       if (answer === null) {
         await setConversationMessageStatus(userRecord.id, "awaiting_approval");
         await closeProgress();
+        // Host-owned card: if the progress event did not deliver a keyboard, send one from pending state.
+        try {
+          const pending = await getLatestPendingForUser(telegramId);
+          if (pending && pending.status === "pending") {
+            await sendApprovalKeyboard(ctx.chat.id, pending.id, pending.summary || "Write operation");
+            console.info("approval.keyboard_sent_fallback", JSON.stringify({ chatId: ctx.chat.id, pending_id: pending.id }));
+          } else {
+            console.warn("approval.null_answer_without_pending", JSON.stringify({ telegramId }));
+          }
+        } catch (error) {
+          console.error("approval.fallback_failed", error instanceof Error ? error.message : String(error));
+        }
         return;
       }
       await closeProgress();
