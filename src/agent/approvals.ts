@@ -101,11 +101,52 @@ export function approvalScope(provider: string, operation: string): string {
   return `${provider}:${operation}`;
 }
 
+/**
+ * Providers whose "Always allow" is never honoured. bash has a single scope
+ * (bash:mutate), so one grant would silently pre-approve every future command.
+ */
+export const NEVER_ALWAYS_ALLOW: ReadonlySet<string> = new Set(["bash"]);
+
+export function canGrantAlwaysAllow(provider: string): boolean {
+  return !NEVER_ALWAYS_ALLOW.has(provider);
+}
+
+/**
+ * Arguments stored with a pending approval, shaped so the Telegram resume
+ * handler can execute them. bash and file_io writes run on the NallPuter
+ * kernel (same as the executor), so they resume as NallPuter operations.
+ * Without this, an approved bash call fails with "Cannot execute approved tool"
+ * and an approved file write lands on the local disk instead of NallPuter.
+ */
+export function buildResumeArguments(toolName: string, args: Record<string, unknown>): Record<string, unknown> {
+  const sessionId = typeof args.session_id === "string" ? args.session_id : undefined;
+  if (toolName === "bash") {
+    return {
+      tool: "nallputer",
+      name: "run_command",
+      arguments: { command: String(args.command ?? ""), session_id: sessionId }
+    };
+  }
+  if (toolName === "file_io" && args.operation === "write") {
+    return {
+      tool: "nallputer",
+      name: "write_file",
+      arguments: {
+        path: String(args.path ?? ""),
+        content: String(args.content ?? ""),
+        session_id: sessionId
+      }
+    };
+  }
+  return { tool: toolName, ...args };
+}
+
 export async function hasAlwaysAllow(
   telegramId: string,
   provider: string,
   operation: string
 ): Promise<boolean> {
+  if (!canGrantAlwaysAllow(provider)) return false;
   const scope = approvalScope(provider, operation);
   const rows = await db
     .select()
@@ -121,6 +162,10 @@ export async function grantAlwaysAllow(
   provider: string,
   operation: string
 ): Promise<void> {
+  if (!canGrantAlwaysAllow(provider)) {
+    console.info("approval.grant_refused", JSON.stringify({ telegramId, provider }));
+    return;
+  }
   const scope = approvalScope(provider, operation);
   const existing = await db
     .select()
@@ -341,8 +386,7 @@ export async function gateWriteOrPending(input: {
     provider,
     operation,
     arguments: {
-      tool: input.toolName,
-      ...input.args,
+      ...buildResumeArguments(input.toolName, input.args),
       ...(input.resumeRequest ? { __resume_request: input.resumeRequest } : {})
     },
     summary: summarizeWriteRequest(provider, operation, {
