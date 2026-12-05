@@ -1,21 +1,22 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-const { SYSTEM_PROMPT } = await import("../src/agent/definitions.js");
+const { CORE_PROMPT } = await import("../src/agent/prompts/index.js");
 
 test("Nally does not volunteer an AI capability disclaimer", () => {
-  assert.match(SYSTEM_PROMPT, /Do not volunteer a technical explanation of how you work/);
-  assert.match(SYSTEM_PROMPT, /Do not introduce yourself as an AI assistant/);
-  assert.match(SYSTEM_PROMPT, /answer honestly but briefly/);
+  assert.match(CORE_PROMPT, /Asked who you are: "I'm Nally\."/);
+  assert.match(CORE_PROMPT, /Asked how you work: an application-controlled agent/);
+  assert.doesNotMatch(CORE_PROMPT, /As an AI/i);
 });
 
-test("Nally is guided to respond naturally to emotional reactions", () => {
-  assert.match(SYSTEM_PROMPT, /Acknowledge emotional reactions in context/);
-  assert.match(SYSTEM_PROMPT, /Yeah, that one hurts/);
+test("Nally is guided to keep replies short and result-first", () => {
+  assert.match(CORE_PROMPT, /Lead with the result/);
+  assert.match(CORE_PROMPT, /Status over narration/);
+  assert.match(CORE_PROMPT, /Stop when the answer is complete/);
 });
 
-test("Nally is guided to keep ordinary replies short and result-first", () => {
-  assert.match(SYSTEM_PROMPT, /one or two natural sentences/);
-  assert.match(SYSTEM_PROMPT, /lead with the result in ordinary language/);
-  assert.match(SYSTEM_PROMPT, /Do not turn a greeting, reaction, or simple update into a product tour/);
+test("Nally keeps a composed character with rare wit", () => {
+  assert.match(CORE_PROMPT, /Composed, quick, quietly capable/);
+  assert.match(CORE_PROMPT, /Dry wit, rarely/);
+  assert.match(CORE_PROMPT, /Loyal, not servile/);
 });
