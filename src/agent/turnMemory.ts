@@ -11,12 +11,34 @@ export type ExtractedMemory = {
 };
 
 /**
+ * Credential-shaped content must never reach memory through automatic
+ * extraction: it bypasses both the approval gate and the memory tool's
+ * sensitive-data consent check.
+ */
+const SECRET_PATTERNS: RegExp[] = [
+  // URL with embedded credentials, e.g. postgresql://user:pass@host/db
+  /\b[a-z][a-z0-9+.-]*:\/\/[^\s/@:]+:[^\s/@]+@/i,
+  // Well-known key prefixes (sk-, ghp_, github_pat_, npg_, xox*-, AIza...)
+  /\b(?:sk|pk|rk|ghp|gho|ghs|ghu|github_pat|npg|xox[abprs]|AIza)[-_][A-Za-z0-9_-]{10,}/,
+  /\bAKIA[0-9A-Z]{16}\b/,
+  // Credential vocabulary
+  /\b(?:password|passcode|passwd|api[\s_-]?key|secret|token|bearer|private key|seed phrase|recovery phrase|connection string|credentials?)\b/i,
+  // Long unbroken high-entropy-looking strings
+  /\b[A-Za-z0-9+/_-]{32,}\b/
+];
+
+export function looksLikeSecret(text: string): boolean {
+  return SECRET_PATTERNS.some((pattern) => pattern.test(text));
+}
+
+/**
  * Conservative extraction of durable user assertions from the user message only.
  * Never treats assistant claims as memory. Application-controlled — not model authority.
  */
 export function extractDurableUserAssertions(userMessage: string): ExtractedMemory[] {
   const text = userMessage.trim();
   if (!text || text.length < 8 || text.length > 800) return [];
+  if (looksLikeSecret(text)) return [];
   // Skip pure questions
   if (/^\s*[\w\s,',-]{0,80}\?\s*$/.test(text) && !/\b(remember|prefer|always|my name)\b/i.test(text)) {
     return [];
