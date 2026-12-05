@@ -413,3 +413,42 @@ export async function executeToolCalls(
     )
   );
 }
+
+
+/**
+ * Host-side resume after Allow / Always Allow.
+ * Runs any gated tool with approved=true so the gate is skipped.
+ * Covers file_io, bash, memory, github, notion, gmail — not only file_io.
+ */
+export async function executeApprovedPendingTool(
+  telegramId: string,
+  toolName: string,
+  args: Record<string, unknown>
+): Promise<unknown> {
+  const cleaned: Record<string, unknown> = { ...args };
+  delete cleaned.tool;
+  delete cleaned.__resume_request;
+  delete cleaned.approved;
+
+  const message = await executeToolCall(
+    telegramId,
+    {
+      id: `approved_${Date.now()}`,
+      type: "function",
+      function: {
+        name: toolName,
+        arguments: JSON.stringify(cleaned)
+      }
+    },
+    { approved: true }
+  );
+
+  if (message.role !== "tool" || typeof message.content !== "string") {
+    return message;
+  }
+  try {
+    return JSON.parse(message.content);
+  } catch {
+    return { raw: message.content };
+  }
+}
