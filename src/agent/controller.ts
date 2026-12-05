@@ -588,6 +588,18 @@ export async function runAgent(
   ]);
   const messages = [...prepared.messages];
   messages.push({ role: "system", content: formatContextPackForModel(pack) });
+  // When the user explicitly names a tool, bias toward calling it so approval UX can surface.
+  const namedTools = ["web_search", "fetch", "browse", "file_io", "bash", "memory", "github", "notion", "gmail"]
+    .filter((name) => new RegExp(`\\b${name}\\b`, "i").test(userMessage));
+  if (namedTools.length) {
+    messages.push({
+      role: "system",
+      content:
+        `The user explicitly asked to exercise tool(s): ${namedTools.join(", ")}. ` +
+        "Call the named tool with concrete arguments this turn (pick a safe minimal example if they omitted details). " +
+        "Do not only describe the tool. Writes will pause for Allow / Deny / Always Allow."
+    });
+  }
   if (academicSourceCheck) {
     messages.push({
       role: "system",
