@@ -591,13 +591,14 @@ export async function runAgent(
   // When the user explicitly names a tool, bias toward calling it so approval UX can surface.
   const namedTools = ["web_search", "fetch", "browse", "file_io", "bash", "memory", "github", "notion", "gmail"]
     .filter((name) => new RegExp(`\\b${name}\\b`, "i").test(userMessage));
-  if (namedTools.length) {
+  const forceNamedTool = namedTools[0] ?? null;
+  if (forceNamedTool) {
     messages.push({
       role: "system",
       content:
         `The user explicitly asked to exercise tool(s): ${namedTools.join(", ")}. ` +
-        "Call the named tool with concrete arguments this turn (pick a safe minimal example if they omitted details). " +
-        "Do not only describe the tool. Writes will pause for Allow / Deny / Always Allow."
+        `You must call ${forceNamedTool} this turn with concrete arguments (pick a safe minimal example if details are missing). ` +
+        "Do not only describe the tool or invent approval UI in prose. The runtime shows Allow / Deny / Always Allow when a write is gated."
     });
   }
   if (academicSourceCheck) {
@@ -671,9 +672,11 @@ export async function runAgent(
             tools: workflowAllowedTools
               ? agentTools.filter((tool) => tool.type === "function" && workflowAllowedTools.has(tool.function.name))
               : agentTools,
-            tool_choice: forceAcademicTool && round === 0
-              ? { type: "function", function: { name: "academic" } }
-              : "auto",
+            tool_choice: forceNamedTool && round === 0
+              ? { type: "function", function: { name: forceNamedTool } }
+              : forceAcademicTool && round === 0
+                ? { type: "function", function: { name: "academic" } }
+                : "auto",
             temperature: 0.4,
             stream: true
           }, { timeout: config.AGENT_MODEL_TIMEOUT_MS, signal }),
@@ -685,9 +688,11 @@ export async function runAgent(
           tools: workflowAllowedTools
             ? agentTools.filter((tool) => tool.type === "function" && workflowAllowedTools.has(tool.function.name))
             : agentTools,
-          tool_choice: forceAcademicTool && round === 0
-            ? { type: "function", function: { name: "academic" } }
-            : "auto",
+          tool_choice: forceNamedTool && round === 0
+            ? { type: "function", function: { name: forceNamedTool } }
+            : forceAcademicTool && round === 0
+              ? { type: "function", function: { name: "academic" } }
+              : "auto",
           temperature: 0.4
         }, { timeout: config.AGENT_MODEL_TIMEOUT_MS, signal })).choices[0]?.message;
     if (!message) {
