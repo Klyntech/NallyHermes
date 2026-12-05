@@ -41,10 +41,7 @@ import {
   isPendingExpired,
   markPending
 } from "./agent/approvals.js";
-import { callV22Operation } from "./connectors/v22.js";
-import { fileIO, memoryTool, scheduleTool, workflowTool } from "./agent/tools/extended.js";
-import { calendarTool } from "./agent/calendar.js";
-import { callGitHubOperation } from "./connectors/github.js";
+import { executeApprovedPendingTool } from "./agent/executor.js";
 
 const bot = new Bot(config.TELEGRAM_BOT_TOKEN);
 
@@ -77,7 +74,13 @@ async function sendApprovalKeyboard(
     .text("Always Allow", `appr:always:${pendingId}`);
   await bot.api.sendMessage(
     chatId,
-    `Approval needed\n${summary}`,
+    [
+      "Approval needed",
+      summary,
+      "",
+      "This is a runtime control — not part of the assistant message.",
+      "Tap a button, or reply yes / no / always."
+    ].join("\n"),
     { reply_markup: keyboard }
   );
 }
@@ -158,26 +161,7 @@ async function handleTextApprovalDecision(
     const args: Record<string, unknown> = { ...pendingArguments, approved: true };
     const tool = typeof args.tool === "string" ? args.tool : pending.provider;
     const { tool: _t, __resume_request: _resume, ...rest } = args as Record<string, unknown> & { tool?: string; __resume_request?: string };
-    let result: unknown;
-    if (tool === "notion" || tool === "gmail" || tool === "nallputer") {
-      const name = String(rest.name ?? pending.operation);
-      const callArgs = (rest.arguments as Record<string, unknown>) ?? rest;
-      result = await callV22Operation(tool, name, callArgs, true);
-    } else if (tool === "github") {
-      result = await callGitHubOperation(String(rest.name ?? pending.operation), (rest.arguments as Record<string, unknown>) ?? {}, true);
-    } else if (tool === "file_io") {
-      result = await fileIO(telegramId, rest as Parameters<typeof fileIO>[1]);
-    } else if (tool === "memory") {
-      result = await memoryTool(telegramId, rest as Parameters<typeof memoryTool>[1]);
-    } else if (tool === "schedule") {
-      result = await scheduleTool(telegramId, rest as Parameters<typeof scheduleTool>[1]);
-    } else if (tool === "workflow") {
-      result = await workflowTool(telegramId, rest as Parameters<typeof workflowTool>[1]);
-    } else if (tool === "calendar") {
-      result = await calendarTool(telegramId, rest as unknown as Parameters<typeof calendarTool>[1]);
-    } else {
-      throw new Error(`Cannot execute approved tool: ${tool}`);
-    }
+    const result = await executeApprovedPendingTool(telegramId, tool, rest);
     await markPending(pending.id, "executed", { result: result as Record<string, unknown> });
     const label = decision === "always" ? "Always allowed and executed" : "Allowed and executed";
     await ctx.reply(`${label}: ${pending.summary}`);
@@ -575,26 +559,7 @@ bot.on("callback_query:data", async (ctx) => {
     const args: Record<string, unknown> = { ...pendingArguments, approved: true };
     const tool = typeof args.tool === "string" ? args.tool : pending.provider;
     const { tool: _t, __resume_request: _resume, ...rest } = args as Record<string, unknown> & { tool?: string; __resume_request?: string };
-    let result: unknown;
-    if (tool === "notion" || tool === "gmail" || tool === "nallputer") {
-      const name = String(rest.name ?? pending.operation);
-      const callArgs = (rest.arguments as Record<string, unknown>) ?? rest;
-      result = await callV22Operation(tool, name, callArgs, true);
-    } else if (tool === "github") {
-      result = await callGitHubOperation(String(rest.name ?? pending.operation), (rest.arguments as Record<string, unknown>) ?? {}, true);
-    } else if (tool === "file_io") {
-      result = await fileIO(telegramId, rest as Parameters<typeof fileIO>[1]);
-    } else if (tool === "memory") {
-      result = await memoryTool(telegramId, rest as Parameters<typeof memoryTool>[1]);
-    } else if (tool === "schedule") {
-      result = await scheduleTool(telegramId, rest as Parameters<typeof scheduleTool>[1]);
-    } else if (tool === "workflow") {
-      result = await workflowTool(telegramId, rest as Parameters<typeof workflowTool>[1]);
-    } else if (tool === "calendar") {
-      result = await calendarTool(telegramId, rest as unknown as Parameters<typeof calendarTool>[1]);
-    } else {
-      throw new Error(`Cannot execute approved tool: ${tool}`);
-    }
+    const result = await executeApprovedPendingTool(telegramId, tool, rest);
     await markPending(pendingId, "executed", { result: result as Record<string, unknown> });
     if (resumeRequest) {
       await ctx.editMessageText(`${decision === "always" ? "Always allow saved. " : "Allowed. "}Continuing your request…`);
@@ -1111,18 +1076,6 @@ bot.on("message:text", async (ctx) => {
       if (answer === null) {
         await setConversationMessageStatus(userRecord.id, "awaiting_approval");
         await closeProgress();
-        // Host-owned card: if the progress event did not deliver a keyboard, send one from pending state.
-        try {
-          const pending = await getLatestPendingForUser(telegramId);
-          if (pending && pending.status === "pending") {
-            await sendApprovalKeyboard(ctx.chat.id, pending.id, pending.summary || "Write operation");
-            console.info("approval.keyboard_sent_fallback", JSON.stringify({ chatId: ctx.chat.id, pending_id: pending.id }));
-          } else {
-            console.warn("approval.null_answer_without_pending", JSON.stringify({ telegramId }));
-          }
-        } catch (error) {
-          console.error("approval.fallback_failed", error instanceof Error ? error.message : String(error));
-        }
         return;
       }
       await closeProgress();
