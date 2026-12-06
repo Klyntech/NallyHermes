@@ -34,19 +34,17 @@ export const DEFAULT_DENY_COMMAND_PATTERNS: readonly RegExp[] = [
 ];
 
 /**
- * NALLPUTER_ALLOW_WRITES (default true)
- * NALLPUTER_ALLOW_COMMANDS (default false) / NALLPUTER_ENABLE_SHELL
- * NALLPUTER_ALLOW_HTTP_FETCH (default false) — also requires egress enabled + allowlist
- * NALLPUTER_SHELL_TIMEOUT_MS, NALLPUTER_MAX_TOOL_CALLS, NALLPUTER_MAX_WORKSPACE_BYTES
+ * OpenNally-aligned tools: file_io (always on for read/list; writes gated), bash, http_fetch.
+ * NALLPUTER_ALLOW_WRITES (default true) — write/create/edit/mkdir/delete via file_io
+ * NALLPUTER_ALLOW_COMMANDS / NALLPUTER_ENABLE_SHELL — bash
+ * NALLPUTER_EGRESS_ENABLED / NALLPUTER_ALLOW_HTTP_FETCH — http_fetch
  */
 export function defaultPolicy(environment: NodeJS.ProcessEnv = process.env): ToolPolicy {
-  const allowed = new Set<ToolName>(["list_files", "read_file"]);
-  if (flag(environment.NALLPUTER_ALLOW_WRITES, true)) allowed.add("write_file");
+  const allowed = new Set<ToolName>(["file_io"]);
   if (flag(environment.NALLPUTER_ALLOW_COMMANDS, false) || environment.NALLPUTER_ENABLE_SHELL === "true") {
-    allowed.add("run_command");
+    allowed.add("bash");
   }
   if (flag(environment.NALLPUTER_ALLOW_HTTP_FETCH, false) || flag(environment.NALLPUTER_EGRESS_ENABLED, false)) {
-    // Enabling egress implies the http_fetch tool is available; policy still checks gateway.
     allowed.add("http_fetch");
   }
   return {
@@ -57,6 +55,10 @@ export function defaultPolicy(environment: NodeJS.ProcessEnv = process.env): Too
     maxWorkspaceBytes: intEnv("NALLPUTER_MAX_WORKSPACE_BYTES", 512 * 1024 * 1024, 1_000_000, 50 * 1024 * 1024 * 1024, environment),
     denyCommandPatterns: DEFAULT_DENY_COMMAND_PATTERNS
   };
+}
+
+export function writesAllowed(environment: NodeJS.ProcessEnv = process.env): boolean {
+  return flag(environment.NALLPUTER_ALLOW_WRITES, true);
 }
 
 export function assertToolAllowed(policy: ToolPolicy, name: ToolName): void {

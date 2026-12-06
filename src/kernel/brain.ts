@@ -1,3 +1,4 @@
+
 import type { AgentBrain, BrainRequest, BrainResponse, ToolCall } from "./types.js";
 
 /**
@@ -15,23 +16,23 @@ export class DevelopmentBrain implements AgentBrain {
       lower.match(/(?:create|write)(?:\s+a)?\s+file(?:\s+called|\s+named)?\s+[\"']?([^\s\"']+\.\w+)[\"']?(?:\s+with\s+content\s+(.+))?/i) ||
       lower.match(/write\s+[\"']?([^\s\"']+\.\w+)[\"']?\s*[:=]\s*(.+)/i);
 
-    if (writeMatch && available.has("write_file")) {
+    if (writeMatch && available.has("file_io")) {
       const path = writeMatch[1]!;
       const content = (writeMatch[2] ?? "hello from nallputer").trim();
-      toolCalls.push({ name: "write_file", input: { path, content } });
+      toolCalls.push({ name: "file_io", input: { action: "write", path, content } });
     }
 
     const readMatch = lower.match(/(?:read|show|open)\s+(?:file\s+)?[\"']?([^\s\"']+\.\w+)[\"']?/i);
-    if (readMatch && available.has("read_file") && !writeMatch) {
-      toolCalls.push({ name: "read_file", input: { path: readMatch[1]! } });
+    if (readMatch && available.has("file_io") && !writeMatch) {
+      toolCalls.push({ name: "file_io", input: { action: "read", path: readMatch[1]! } });
     }
 
     if (
-      available.has("list_files") &&
+      available.has("file_io") &&
       (/\blist\b/.test(lower) || /\bfiles\b/.test(lower) || /\bls\b/.test(lower)) &&
       toolCalls.length === 0
     ) {
-      toolCalls.push({ name: "list_files", input: { path: "." } });
+      toolCalls.push({ name: "file_io", input: { action: "list", path: "." } });
     }
 
     if (toolCalls.length) {

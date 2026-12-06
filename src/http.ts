@@ -6,7 +6,7 @@ import type { ComputerResponse, ToolName } from "./kernel/types.js";
 
 const MAX_BODY_BYTES = 1_000_000;
 const BODY_TIMEOUT_MS = 15_000;
-const TOOL_NAMES: readonly ToolName[] = ["list_files", "read_file", "write_file", "run_command", "http_fetch"];
+const TOOL_NAMES: readonly ToolName[] = ["file_io", "bash", "http_fetch"];
 
 export type HttpOptions = {
   /** Bearer token required on every /v1 route. */
@@ -156,7 +156,7 @@ export function createNallPuterServer(computer: NallPuter, options: HttpOptions 
       const sessionId = optionalString(body.sessionId);
       if (!sessionId) throw new HttpError(400, "sessionId is required", "bad_request");
       // Ensure session exists (create-on-first-use).
-      await computer.runTool({ sessionId, name: "list_files", input: { path: "." } });
+      await computer.runTool({ sessionId, name: "file_io", input: { action: "list", path: "." } });
       const identity = computer.issueIdentity(sessionId);
       if (!identity) {
         throw new HttpError(503, "Identity issuer not configured (set NALLPUTER_IDENTITY_SECRET or NALLPUTER_TOKEN).", "identity_unavailable");
@@ -177,7 +177,7 @@ export function createNallPuterServer(computer: NallPuter, options: HttpOptions 
       const body = await readJsonBody(req);
       const name = body.name;
       if (!isToolName(name)) {
-        throw new HttpError(400, "name must be list_files | read_file | write_file | run_command | http_fetch", "bad_tool");
+        throw new HttpError(400, "name must be file_io | bash | http_fetch", "bad_tool");
       }
       const input = isRecord(body.input) ? body.input : {};
       const sessionId = optionalString(body.sessionId);
@@ -185,8 +185,33 @@ export function createNallPuterServer(computer: NallPuter, options: HttpOptions 
       return { status: 200, body: publicResponse(response) };
     }
 
+    if (req.method === "POST" && (path === "/v1/snapshot" || path === "/snapshot")) {
+      const body = await readJsonBody(req);
+      const sessionId = optionalString(body.sessionId);
+      if (!sessionId) throw new HttpError(400, "sessionId is required", "bad_request");
+      const result = await computer.snapshot(sessionId);
+      return { status: 200, body: result };
+    }
+
+    if (req.method === "POST" && (path === "/v1/suspend" || path === "/suspend")) {
+      const body = await readJsonBody(req);
+      const sessionId = optionalString(body.sessionId);
+      if (!sessionId) throw new HttpError(400, "sessionId is required", "bad_request");
+      const session = await computer.suspend(sessionId);
+      return { status: 200, body: { session } };
+    }
+
+    if (req.method === "POST" && (path === "/v1/resume" || path === "/resume")) {
+      const body = await readJsonBody(req);
+      const sessionId = optionalString(body.sessionId);
+      if (!sessionId) throw new HttpError(400, "sessionId is required", "bad_request");
+      const session = await computer.resume(sessionId);
+      return { status: 200, body: { session } };
+    }
+
     throw new HttpError(404, "Not found.", "not_found");
   };
+
 
   const server = createServer((req, res) => {
     route(req)

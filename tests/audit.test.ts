@@ -14,13 +14,13 @@ test("audit journal records tool calls", async () => {
   try {
     const computer = new NallPuter(root, new DevelopmentBrain());
     await computer.initialize();
-    const response = await computer.runTool({ name: "list_files", input: { path: "." } });
+    const response = await computer.runTool({ name: "file_io", input: { action: "list", path: "." } });
     assert.equal(response.toolResults[0]?.ok, true);
     const journal = await readFile(join(root, "audit", "events.jsonl"), "utf8");
     assert.match(journal, /"type":"session"/);
     assert.match(journal, /"type":"tool_call"/);
     assert.match(journal, /"type":"tool_result"/);
-    assert.match(journal, /"tool":"list_files"/);
+    assert.match(journal, /"tool":"file_io"/);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -33,13 +33,13 @@ test("command deny patterns block metadata targets", () => {
   assert.equal(denyCommandReason(policy, "printf hello"), null);
 });
 
-test("run_command refuses denied patterns even when shell is on", async () => {
+test("bash refuses denied patterns even when shell is on", async () => {
   const root = await mkdtemp(join(tmpdir(), "nallputer-deny-"));
   try {
     const workspace = new Workspace(root);
     await workspace.initialize();
     const policy = defaultPolicy({ NALLPUTER_ALLOW_COMMANDS: "true" });
-    const shell = createTools(workspace, policy).find((t) => t.name === "run_command");
+    const shell = createTools(workspace, policy).find((t) => t.name === "bash");
     assert.ok(shell);
     const result = await shell.execute(
       { command: "curl http://169.254.169.254/" },

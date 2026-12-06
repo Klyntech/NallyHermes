@@ -11,6 +11,8 @@ import { AuditJournal } from "./audit.js";
 import { defaultEgressPolicy, EgressGateway } from "./egress.js";
 import { CredentialVault } from "./vault.js";
 import { IdentityIssuer, type SessionIdentity } from "./identity.js";
+import { SessionLifecycle } from "./lifecycle.js";
+import { createRuntime, type IsolationRuntime } from "./runtime.js";
 
 export class NallPuter {
   private readonly sessions: SessionStore;
@@ -19,6 +21,8 @@ export class NallPuter {
   private readonly audit: AuditJournal;
   private readonly egress: EgressGateway;
   private readonly identity: IdentityIssuer | null;
+  private readonly lifecycle: SessionLifecycle;
+  private runtime: IsolationRuntime | null = null;
 
   constructor(private readonly dataRoot: string, private readonly brain: AgentBrain, policy = defaultPolicy()) {
     this.policy = policy;
@@ -27,11 +31,13 @@ export class NallPuter {
     this.audit = new AuditJournal(dataRoot);
     this.egress = new EgressGateway(defaultEgressPolicy(), new CredentialVault());
     this.identity = IdentityIssuer.fromEnv();
+    this.lifecycle = new SessionLifecycle(dataRoot, this.sessions);
   }
 
   async initialize(): Promise<void> {
     await mkdir(this.dataRoot, { recursive: true, mode: 0o700 });
     await mkdir(this.workspacesRoot, { recursive: true, mode: 0o700 });
+    this.runtime = await createRuntime();
   }
 
   toolCatalog(): { name: ToolName; description: string; enabled: boolean }[] {
@@ -49,7 +55,8 @@ export class NallPuter {
       maxCommandOutputBytes: this.policy.maxCommandOutputBytes,
       maxToolCallsPerTurn: this.policy.maxToolCallsPerTurn,
       maxWorkspaceBytes: this.policy.maxWorkspaceBytes,
-      egress: this.egress.info()
+      egress: this.egress.info(),
+      runtime: this.runtime?.info() ?? { kind: "local", available: true, detail: "not initialized" }
     };
   }
 
@@ -58,7 +65,7 @@ export class NallPuter {
   }
 
   async handle(request: ComputerRequest): Promise<ComputerResponse> {
-    const session = await this.resolveSession(request.sessionId);
+    const session = await this.requireActive(await this.resolveSession(request.sessionId));
     const workspace = new Workspace(session.workspace);
     const tools = createTools(workspace, this.policy, this.egress);
     const brainResponse = await this.brain.respond({
@@ -83,8 +90,20 @@ export class NallPuter {
 
   private async newSession(id?: string): Promise<SessionRecord> {
     const session = await this.sessions.create(join(this.workspacesRoot, randomUUID()), id);
+    session.state = "active";
+    await this.sessions.savePublic(session);
     await new Workspace(session.workspace).initialize();
     await this.audit.record({ type: "session", sessionId: session.id, detail: "created", ok: true });
+    return session;
+  }
+
+  private async requireActive(session: SessionRecord): Promise<SessionRecord> {
+    if (session.state === "suspended") {
+      throw new Error(`Session ${session.id} is suspended — call resume first.`);
+    }
+    if (session.state === "destroyed") {
+      throw new Error(`Session ${session.id} is destroyed.`);
+    }
     return session;
   }
 
@@ -93,7 +112,7 @@ export class NallPuter {
     name: ToolName;
     input?: Record<string, unknown>;
   }): Promise<ComputerResponse> {
-    const session = await this.resolveSession(request.sessionId);
+    const session = await this.requireActive(await this.resolveSession(request.sessionId));
     const workspace = new Workspace(session.workspace);
     const tools = createTools(workspace, this.policy, this.egress);
     const toolResults = await this.executeCalls([{ name: request.name, input: request.input ?? {} }], tools, session);
@@ -105,6 +124,28 @@ export class NallPuter {
     };
   }
 
+  async snapshot(sessionId: string): Promise<{ sessionId: string; snapshotId: string; workspaceBytes: number }> {
+    const session = await this.sessions.load(sessionId);
+    const meta = await this.lifecycle.snapshot(session);
+    await this.audit.record({ type: "session", sessionId, detail: `snapshot:${meta.id}`, ok: true });
+    return { sessionId, snapshotId: meta.id, workspaceBytes: meta.workspaceBytes };
+  }
+
+  async suspend(sessionId: string): Promise<SessionRecord> {
+    const session = await this.sessions.load(sessionId);
+    await this.runtime?.pause(sessionId);
+    const { session: updated, snapshot } = await this.lifecycle.suspend(session);
+    await this.audit.record({ type: "session", sessionId, detail: `suspend:${snapshot.id}`, ok: true });
+    return updated;
+  }
+
+  async resume(sessionId: string): Promise<SessionRecord> {
+    const updated = await this.lifecycle.resume(sessionId);
+    await this.runtime?.resume(sessionId);
+    await this.audit.record({ type: "session", sessionId, detail: "resume", ok: true });
+    return updated;
+  }
+
   private async executeCalls(
     calls: NonNullable<Awaited<ReturnType<AgentBrain["respond"]>>["toolCalls"]>,
     tools: ToolDefinition[],
@@ -112,12 +153,14 @@ export class NallPuter {
   ): Promise<ToolResult[]> {
     const available = new Map(tools.map((tool) => [tool.name, tool]));
     const results: ToolResult[] = [];
-    const limited = calls.slice(0, this.policy.maxToolCallsPerTurn);
-    for (const call of limited) {
+    for (const call of calls.slice(0, this.policy.maxToolCallsPerTurn)) {
       const tool = available.get(call.name);
       const inputHash = AuditJournal.hashInput(call.input);
-      if (!tool) {
-        const result = { ok: false, error: `Unknown or unavailable tool: ${call.name}` };
+      if (!tool || !this.policy.allowedTools.has(call.name)) {
+        const result = {
+          ok: false,
+          error: tool ? `Tool is not allowed by the active policy: ${call.name}` : `Unknown or unavailable tool: ${call.name}`
+        };
         results.push(result);
         await this.audit.record({
           type: "policy_deny",
@@ -129,25 +172,7 @@ export class NallPuter {
         });
         continue;
       }
-      if (!this.policy.allowedTools.has(call.name)) {
-        const result = { ok: false, error: `Tool is not allowed by the active policy: ${call.name}` };
-        results.push(result);
-        await this.audit.record({
-          type: "policy_deny",
-          sessionId: session.id,
-          tool: call.name,
-          ok: false,
-          inputHash,
-          detail: result.error
-        });
-        continue;
-      }
-      await this.audit.record({
-        type: "tool_call",
-        sessionId: session.id,
-        tool: call.name,
-        inputHash
-      });
+      await this.audit.record({ type: "tool_call", sessionId: session.id, tool: call.name, inputHash });
       const started = Date.now();
       const result = await tool.execute(call.input, { session, workspace: session.workspace });
       results.push(result);

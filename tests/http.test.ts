@@ -46,7 +46,7 @@ test("health is open and reveals no server paths", async () => {
 
 test("v1 routes require the bearer token", async () => {
   await withServer({ token: "secret-token" }, async (base) => {
-    const call = { name: "list_files", input: {} };
+    const call = { name: "file_io", input: { action: "list" } };
     assert.equal((await post(base, "/v1/tool", call)).status, 401);
     assert.equal((await post(base, "/v1/tool", call, "wrong")).status, 401);
     assert.equal((await post(base, "/v1/tool", call, "secret-token")).status, 200);
@@ -64,28 +64,28 @@ test("without a configured token v1 is refused unless explicitly allowed", async
 
 test("an unknown but valid session id is created and keeps its files", async () => {
   await withServer({ token: "t" }, async (base) => {
-    const write = await post(base, "/v1/tool", { name: "write_file", input: { path: "a.txt", content: "hi" }, sessionId: "nickel-42" }, "t");
+    const write = await post(base, "/v1/tool", { name: "file_io", input: { action: "write", path: "a.txt", content: "hi" }, sessionId: "nickel-42" }, "t");
     assert.equal(write.status, 200);
     const written = (await write.json()) as { session: Record<string, unknown>; toolResults: { ok: boolean }[] };
     assert.equal(written.session.id, "nickel-42");
     assert.equal(written.session.workspace, undefined);
     assert.equal(written.toolResults[0]?.ok, true);
 
-    const list = await post(base, "/v1/tool", { name: "list_files", input: {}, sessionId: "nickel-42" }, "t");
+    const list = await post(base, "/v1/tool", { name: "file_io", input: { action: "list" }, sessionId: "nickel-42" }, "t");
     assert.ok(JSON.stringify(await list.json()).includes("a.txt"));
   });
 });
 
 test("unsafe session ids are rejected with 400, not read from disk", async () => {
   await withServer({ token: "t" }, async (base) => {
-    const response = await post(base, "/v1/tool", { name: "list_files", sessionId: "../../etc/passwd" }, "t");
+    const response = await post(base, "/v1/tool", { name: "file_io", input: { action: "list" }, sessionId: "../../etc/passwd" }, "t");
     assert.equal(response.status, 400);
   });
 });
 
 test("commands stay disabled by default and say why", async () => {
   await withServer({ token: "t" }, async (base) => {
-    const response = await post(base, "/v1/tool", { name: "run_command", input: { command: "echo hi" } }, "t");
+    const response = await post(base, "/v1/tool", { name: "bash", input: { command: "echo hi" } }, "t");
     assert.equal(response.status, 200);
     const body = (await response.json()) as { toolResults: { ok: boolean; error?: string }[] };
     assert.equal(body.toolResults[0]?.ok, false);
@@ -97,9 +97,9 @@ test("tool catalog reports which tools are enabled", async () => {
   await withServer({ token: "t" }, async (base) => {
     const response = await fetch(`${base}/v1/tools`, { headers: { authorization: "Bearer t" } });
     const body = (await response.json()) as { tools: { name: string; enabled: boolean }[] };
-    const shell = body.tools.find((tool) => tool.name === "run_command");
+    const shell = body.tools.find((tool) => tool.name === "bash");
     assert.equal(shell?.enabled, false);
-    assert.equal(body.tools.find((tool) => tool.name === "write_file")?.enabled, true);
+    assert.equal(body.tools.find((tool) => tool.name === "file_io")?.enabled, true);
   });
 });
 

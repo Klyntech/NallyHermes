@@ -3,40 +3,30 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import type { ToolContext, ToolDefinition, ToolResult, ToolName } from "./types.js";
 import { Workspace } from "./workspace.js";
-import { assertToolAllowed, denyCommandReason, type ToolPolicy } from "./policy.js";
+import { assertToolAllowed, denyCommandReason, writesAllowed, type ToolPolicy } from "./policy.js";
 import type { EgressGateway } from "./egress.js";
 
 const execFileAsync = promisify(execFile);
-
 type ExecFailure = Error & { stdout?: string; stderr?: string; code?: number | string; killed?: boolean };
 
+const FILE_IO_ACTIONS = new Set(["read", "write", "create", "edit", "mkdir", "delete", "grep", "list"]);
+
 export function createTools(workspace: Workspace, policy: ToolPolicy, egress?: EgressGateway): ToolDefinition[] {
-  const definitions: ToolDefinition[] = [
+  return [
     {
-      name: "list_files",
-      description: "List files and directories within the current session workspace.",
-      execute: async (input) => run("list_files", policy, async () => ({ ok: true, output: await workspace.list(stringInput(input, "path", ".")) }))
-    },
-    {
-      name: "read_file",
-      description: "Read a UTF-8 text file within the current session workspace.",
-      execute: async (input) => run("read_file", policy, async () => ({ ok: true, output: await workspace.read(stringInput(input, "path")) }))
-    },
-    {
-      name: "write_file",
-      description: "Write a bounded UTF-8 text file within the current session workspace. Empty content is allowed.",
-      execute: async (input) =>
-        run("write_file", policy, async () => {
-          await workspace.write(stringInput(input, "path"), stringInput(input, "content", undefined, true));
-          return { ok: true, output: { written: true } };
-        })
-    },
-    {
-      name: "run_command",
+      name: "file_io",
       description:
-        "Run one bounded command in the session workspace. Disabled unless NALLPUTER_ALLOW_COMMANDS=true. Prefer http_fetch for network.",
+        "Filesystem tool (OpenNally-compatible). action: read | write | create | edit | mkdir | delete | grep | list. " +
+        "Fields: path, content, old_text, new_text, pattern, replace_all, max_chars, max_matches.",
+      execute: async (input) => run("file_io", policy, async () => executeFileIo(workspace, input))
+    },
+    {
+      name: "bash",
+      description:
+        "Run one bounded shell command in the session workspace (OpenNally-compatible). " +
+        "Disabled unless NALLPUTER_ALLOW_COMMANDS=true. Prefer http_fetch for network.",
       execute: async (input, context) =>
-        run("run_command", policy, async () => {
+        run("bash", policy, async () => {
           const command = stringInput(input, "command");
           const denied = denyCommandReason(policy, command);
           if (denied) return { ok: false, error: denied };
@@ -52,9 +42,7 @@ export function createTools(workspace: Workspace, policy: ToolPolicy, egress?: E
             return { ok: true, output: { stdout: result.stdout, stderr: result.stderr, exitCode: 0 } };
           } catch (error) {
             const failure = error as ExecFailure;
-            if (failure.killed) {
-              return { ok: false, error: `Command timed out after ${policy.shellTimeoutMs}ms` };
-            }
+            if (failure.killed) return { ok: false, error: `Command timed out after ${policy.shellTimeoutMs}ms` };
             return {
               ok: false,
               error: failure.message,
@@ -70,7 +58,7 @@ export function createTools(workspace: Workspace, policy: ToolPolicy, egress?: E
     {
       name: "http_fetch",
       description:
-        "HTTPS request via the egress gateway (allowlisted hosts only). Optional credential slot injects a Bearer token outside the workspace. Body and headers never include vault secrets.",
+        "HTTPS via egress gateway (allowlisted hosts). Optional credential slot injects Bearer token outside the workspace.",
       execute: async (input) =>
         run("http_fetch", policy, async () => {
           if (!egress) return { ok: false, error: "Egress gateway is not configured." };
@@ -95,19 +83,65 @@ export function createTools(workspace: Workspace, policy: ToolPolicy, egress?: E
           }
           const toolResult: ToolResult = {
             ok: result.ok,
-            output: {
-              status: result.status,
-              host: result.host,
-              headers: result.headers,
-              body: result.body
-            }
+            output: { status: result.status, host: result.host, headers: result.headers, body: result.body }
           };
           if (!result.ok && result.error) toolResult.error = result.error;
           return toolResult;
         })
     }
   ];
-  return definitions;
+}
+
+async function executeFileIo(workspace: Workspace, input: Record<string, unknown>): Promise<ToolResult> {
+  const action = stringInput(input, "action").toLowerCase();
+  if (!FILE_IO_ACTIONS.has(action)) {
+    return { ok: false, error: `Unknown action. Use one of: ${[...FILE_IO_ACTIONS].join(" | ")}` };
+  }
+  const path = stringInput(input, "path", action === "list" || action === "grep" ? "." : undefined);
+  const allowWrites = writesAllowed();
+  if (["write", "create", "edit", "mkdir", "delete"].includes(action) && !allowWrites) {
+    return { ok: false, error: "Writes are disabled (NALLPUTER_ALLOW_WRITES=false)." };
+  }
+
+  switch (action) {
+    case "read": {
+      const maxChars = numberInput(input, "max_chars", 20_000);
+      return { ok: true, output: await workspace.read(path, maxChars) };
+    }
+    case "write": {
+      await workspace.write(path, stringInput(input, "content", "", true));
+      return { ok: true, output: { written: true, path } };
+    }
+    case "create": {
+      await workspace.create(path, stringInput(input, "content", "", true));
+      return { ok: true, output: { created: true, path } };
+    }
+    case "edit": {
+      const result = await workspace.edit(
+        path,
+        stringInput(input, "old_text"),
+        stringInput(input, "new_text", "", true),
+        booleanInput(input, "replace_all", false)
+      );
+      return { ok: true, output: { path, ...result } };
+    }
+    case "mkdir": {
+      await workspace.mkdir(path);
+      return { ok: true, output: { mkdir: true, path } };
+    }
+    case "delete": {
+      await workspace.delete(path);
+      return { ok: true, output: { deleted: true, path } };
+    }
+    case "grep": {
+      const maxMatches = numberInput(input, "max_matches", 50);
+      return { ok: true, output: await workspace.grep(path, stringInput(input, "pattern"), maxMatches) };
+    }
+    case "list":
+      return { ok: true, output: await workspace.list(path) };
+    default:
+      return { ok: false, error: `Unhandled action: ${action}` };
+  }
 }
 
 async function run(name: ToolName, policy: ToolPolicy, body: () => Promise<ToolResult>): Promise<ToolResult> {
@@ -136,4 +170,21 @@ function optionalString(input: Record<string, unknown>, key: string): string | u
   if (value === undefined || value === null) return undefined;
   if (typeof value !== "string") throw new Error(`Field ${key} must be a string`);
   return value;
+}
+
+function numberInput(input: Record<string, unknown>, key: string, fallback: number): number {
+  const value = input[key];
+  if (value === undefined || value === null) return fallback;
+  const n = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.trunc(n);
+}
+
+function booleanInput(input: Record<string, unknown>, key: string, fallback: boolean): boolean {
+  const value = input[key];
+  if (value === undefined || value === null) return fallback;
+  if (typeof value === "boolean") return value;
+  if (value === "true" || value === "1") return true;
+  if (value === "false" || value === "0") return false;
+  return fallback;
 }

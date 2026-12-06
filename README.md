@@ -55,3 +55,14 @@ export NALLPUTER_VAULT_GITHUB=ghp_...   # injected only by the gateway
 ```
 
 gVisor profile: `deploy/gvisor-runtimeclass.yaml` + `deploy/k8s-nallputer.yaml`.
+
+
+## Agent tools (OpenNally-compatible)
+
+| Tool | Input |
+|------|--------|
+| `file_io` | `action`: read \| write \| create \| edit \| mkdir \| delete \| grep \| list |
+| `bash` | `command` (policy-gated, off by default) |
+| `http_fetch` | egress allowlist + optional `credential` slot |
+
+Phase 3 lifecycle: `POST /v1/snapshot`, `/v1/suspend`, `/v1/resume`.

@@ -23,16 +23,59 @@ test("workspace rejects traversal and supports bounded files", async () => {
   }
 });
 
-test("shell is denied by the default policy", async () => {
+test("bash is denied by the default policy", async () => {
   const root = await mkdtemp(join(tmpdir(), "nallputer-policy-"));
   try {
     const workspace = new Workspace(root);
     await workspace.initialize();
-    const shell = createTools(workspace, defaultPolicy()).find((tool) => tool.name === "run_command");
+    const shell = createTools(workspace, defaultPolicy()).find((tool) => tool.name === "bash");
     assert.ok(shell);
     const result = await shell.execute({ command: "printf unsafe" }, { session: { id: "test", createdAt: "", updatedAt: "", workspace: root, events: 0 }, workspace: root });
     assert.equal(result.ok, false);
     assert.match(result.error ?? "", /not allowed/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("file_io matches OpenNally actions", async () => {
+  const root = await mkdtemp(join(tmpdir(), "nallputer-fileio-"));
+  try {
+    const computer = new NallPuter(root, new DevelopmentBrain());
+    await computer.initialize();
+    const w = await computer.runTool({ name: "file_io", input: { action: "write", path: "a.txt", content: "hello" } });
+    assert.equal(w.toolResults[0]?.ok, true);
+    const r = await computer.runTool({ name: "file_io", input: { action: "read", path: "a.txt" }, sessionId: w.session.id });
+    assert.equal(r.toolResults[0]?.output, "hello");
+    const e = await computer.runTool({
+      name: "file_io",
+      sessionId: w.session.id,
+      input: { action: "edit", path: "a.txt", old_text: "hello", new_text: "world" }
+    });
+    assert.equal(e.toolResults[0]?.ok, true);
+    const g = await computer.runTool({
+      name: "file_io",
+      sessionId: w.session.id,
+      input: { action: "grep", path: ".", pattern: "world" }
+    });
+    assert.equal(g.toolResults[0]?.ok, true);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("suspend and resume restore workspace", async () => {
+  const root = await mkdtemp(join(tmpdir(), "nallputer-life-"));
+  try {
+    const computer = new NallPuter(root, new DevelopmentBrain());
+    await computer.initialize();
+    const created = await computer.runTool({ name: "file_io", input: { action: "write", path: "note.txt", content: "persist-me" } });
+    const sid = created.session.id;
+    await computer.suspend(sid);
+    await assert.rejects(() => computer.runTool({ sessionId: sid, name: "file_io", input: { action: "list" } }), /suspended/);
+    await computer.resume(sid);
+    const read = await computer.runTool({ sessionId: sid, name: "file_io", input: { action: "read", path: "note.txt" } });
+    assert.equal(read.toolResults[0]?.output, "persist-me");
   } finally {
     await rm(root, { recursive: true, force: true });
   }

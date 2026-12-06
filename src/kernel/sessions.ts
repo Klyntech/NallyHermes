@@ -55,6 +55,10 @@ export class SessionStore {
     return updated;
   }
 
+  async savePublic(session: SessionRecord): Promise<void> {
+    await this.save(session);
+  }
+
   private async save(session: SessionRecord): Promise<void> {
     await mkdir(this.directory, { recursive: true, mode: 0o700 });
     await writeFile(join(this.directory, `${session.id}.json`), `${JSON.stringify(session, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });

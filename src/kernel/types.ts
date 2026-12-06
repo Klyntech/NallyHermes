@@ -1,4 +1,7 @@
+
 export type SessionId = string;
+
+export type SessionState = "active" | "suspended" | "destroyed";
 
 export type SessionRecord = {
   id: SessionId;
@@ -6,9 +9,12 @@ export type SessionRecord = {
   updatedAt: string;
   workspace: string;
   events: number;
+  state?: SessionState;
+  snapshotId?: string;
 };
 
-export type ToolName = "list_files" | "read_file" | "write_file" | "run_command" | "http_fetch";
+/** OpenNally-aligned agent tools + NallPuter egress. */
+export type ToolName = "file_io" | "bash" | "http_fetch";
 
 export type ToolCall = {
   name: ToolName;
