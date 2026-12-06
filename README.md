@@ -43,3 +43,15 @@ curl -s http://127.0.0.1:10000/health
 ```
 
 See [deploy/nallputer-security.md](deploy/nallputer-security.md) for the security checklist and roadmap toward microVM isolation.
+
+
+## Phase 2 — controlled egress
+
+```bash
+export NALLPUTER_EGRESS_ENABLED=true
+export NALLPUTER_EGRESS_ALLOWLIST=api.github.com,*.googleapis.com
+export NALLPUTER_VAULT_GITHUB=ghp_...   # injected only by the gateway
+# Tool: http_fetch { "url": "https://api.github.com/...", "credential": "GITHUB" }
+```
+
+gVisor profile: `deploy/gvisor-runtimeclass.yaml` + `deploy/k8s-nallputer.yaml`.

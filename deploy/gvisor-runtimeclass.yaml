@@ -1,0 +1,8 @@
+
+# Apply on a cluster that has gVisor (runsc) installed on nodes.
+#   kubectl apply -f deploy/gvisor-runtimeclass.yaml
+apiVersion: node.k8s.io/v1
+kind: RuntimeClass
+metadata:
+  name: gvisor
+handler: runsc

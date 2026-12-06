@@ -18,6 +18,10 @@ services:
       NALLPUTER_ALLOW_COMMANDS: "false"
       NALLPUTER_SHELL_TIMEOUT_MS: "10000"
       NALLPUTER_MAX_TOOL_CALLS: "8"
+      # Phase 2 egress — default deny until allowlist is set and enabled.
+      NALLPUTER_EGRESS_ENABLED: "false"
+      NALLPUTER_EGRESS_ALLOWLIST: ""
+      NALLPUTER_ALLOW_HTTP_FETCH: "false"
       PORT: "10000"
     volumes:
       - nallputer-data:/data

@@ -26,13 +26,21 @@ Assume the agent (and any code it runs) is **untrusted**. A compromise of the gu
 | Bearer token required for `/v1` | Yes |
 | Health endpoint without secrets | Yes |
 
+## Phase 2 (implemented)
+
+| Control | Status |
+|---------|--------|
+| Egress gateway (`http_fetch`) | Yes — HTTPS only, allowlist, no redirects |
+| Default-deny egress | Yes — off until `NALLPUTER_EGRESS_ENABLED=true` + allowlist |
+| Credential vault + injection | Yes — `NALLPUTER_VAULT_*` never appears in tool args/results |
+| Short-lived session identity | Yes — HMAC via `POST /v1/identity` |
+| gVisor RuntimeClass manifest | Yes — `deploy/gvisor-runtimeclass.yaml` + `deploy/k8s-nallputer.yaml` |
+| Metadata / localhost blocked | Yes — always denied in host allowlist |
+
 ## Not yet (later phases)
 
 | Control | Target phase |
 |---------|--------------|
-| Default-deny egress + allowlist gateway | Phase 1.5 / 2 |
-| Zero secrets with credential injection on egress | Phase 2 |
-| gVisor (`runsc`) RuntimeClass | Phase 2 |
 | Firecracker / Kata microVM per session | Phase 3 |
 | Snapshot / suspend / resume | Phase 3 |
 | SPIFFE / short-lived session identity | Phase 2–3 |

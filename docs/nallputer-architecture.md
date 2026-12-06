@@ -37,3 +37,13 @@ Implemented on the application kernel without changing the agent-facing tool ABI
 - `deploy/docker-compose.prod.yml` with read-only root, dropped capabilities, and resource limits
 
 Isolation remains **container-level**. MicroVM (Firecracker / Cloud Hypervisor) and egress credential injection remain later milestones.
+
+
+## Phase 2 — egress, vault, identity, gVisor path
+
+- **`http_fetch` tool** is the only supported outbound path. Shell remains optional and stripped of secrets.
+- **EgressGateway** enforces HTTPS, host allowlist, size/time limits, and injects `Authorization` from `NALLPUTER_VAULT_*` slots.
+- **IdentityIssuer** mints short-lived HMAC session tokens (`POST /v1/identity`) for workload identity — not user OAuth.
+- **Kubernetes**: `deploy/k8s-nallputer.yaml` uses `runtimeClassName: gvisor` when runsc is available on the node pool.
+
+Still out of scope here: Firecracker microVMs, vsock networking, and live snapshot/resume (Phase 3).

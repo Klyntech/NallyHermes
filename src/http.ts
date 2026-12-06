@@ -6,7 +6,7 @@ import type { ComputerResponse, ToolName } from "./kernel/types.js";
 
 const MAX_BODY_BYTES = 1_000_000;
 const BODY_TIMEOUT_MS = 15_000;
-const TOOL_NAMES: readonly ToolName[] = ["list_files", "read_file", "write_file", "run_command"];
+const TOOL_NAMES: readonly ToolName[] = ["list_files", "read_file", "write_file", "run_command", "http_fetch"];
 
 export type HttpOptions = {
   /** Bearer token required on every /v1 route. */
@@ -151,6 +151,19 @@ export function createNallPuterServer(computer: NallPuter, options: HttpOptions 
       return { status: 200, body: { tools: computer.toolCatalog() } };
     }
 
+    if (req.method === "POST" && (path === "/v1/identity" || path === "/identity")) {
+      const body = await readJsonBody(req);
+      const sessionId = optionalString(body.sessionId);
+      if (!sessionId) throw new HttpError(400, "sessionId is required", "bad_request");
+      // Ensure session exists (create-on-first-use).
+      await computer.runTool({ sessionId, name: "list_files", input: { path: "." } });
+      const identity = computer.issueIdentity(sessionId);
+      if (!identity) {
+        throw new HttpError(503, "Identity issuer not configured (set NALLPUTER_IDENTITY_SECRET or NALLPUTER_TOKEN).", "identity_unavailable");
+      }
+      return { status: 200, body: { sessionId: identity.sessionId, exp: identity.exp, token: identity.token } };
+    }
+
     if (req.method === "POST" && (path === "/v1/handle" || path === "/handle")) {
       const body = await readJsonBody(req);
       const message = optionalString(body.message);
@@ -164,7 +177,7 @@ export function createNallPuterServer(computer: NallPuter, options: HttpOptions 
       const body = await readJsonBody(req);
       const name = body.name;
       if (!isToolName(name)) {
-        throw new HttpError(400, "name must be list_files | read_file | write_file | run_command", "bad_tool");
+        throw new HttpError(400, "name must be list_files | read_file | write_file | run_command | http_fetch", "bad_tool");
       }
       const input = isRecord(body.input) ? body.input : {};
       const sessionId = optionalString(body.sessionId);

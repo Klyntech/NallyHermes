@@ -1,14 +1,16 @@
+
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import type { ToolContext, ToolDefinition, ToolResult, ToolName } from "./types.js";
 import { Workspace } from "./workspace.js";
 import { assertToolAllowed, denyCommandReason, type ToolPolicy } from "./policy.js";
+import type { EgressGateway } from "./egress.js";
 
 const execFileAsync = promisify(execFile);
 
 type ExecFailure = Error & { stdout?: string; stderr?: string; code?: number | string; killed?: boolean };
 
-export function createTools(workspace: Workspace, policy: ToolPolicy): ToolDefinition[] {
+export function createTools(workspace: Workspace, policy: ToolPolicy, egress?: EgressGateway): ToolDefinition[] {
   const definitions: ToolDefinition[] = [
     {
       name: "list_files",
@@ -32,7 +34,7 @@ export function createTools(workspace: Workspace, policy: ToolPolicy): ToolDefin
     {
       name: "run_command",
       description:
-        "Run one bounded command in the session workspace. Disabled unless NALLPUTER_ALLOW_COMMANDS=true (or NALLPUTER_ENABLE_SHELL=true).",
+        "Run one bounded command in the session workspace. Disabled unless NALLPUTER_ALLOW_COMMANDS=true. Prefer http_fetch for network.",
       execute: async (input, context) =>
         run("run_command", policy, async () => {
           const command = stringInput(input, "command");
@@ -45,7 +47,6 @@ export function createTools(workspace: Workspace, policy: ToolPolicy): ToolDefin
               killSignal: "SIGKILL",
               maxBuffer: policy.maxCommandOutputBytes,
               windowsHide: true,
-              // Do not hand the service's own environment (tokens, keys) to commands the model writes.
               env: { PATH: process.env.PATH ?? "/usr/local/bin:/usr/bin:/bin", HOME: context.workspace, LANG: "C.UTF-8" }
             });
             return { ok: true, output: { stdout: result.stdout, stderr: result.stderr, exitCode: 0 } };
@@ -64,6 +65,45 @@ export function createTools(workspace: Workspace, policy: ToolPolicy): ToolDefin
               }
             };
           }
+        })
+    },
+    {
+      name: "http_fetch",
+      description:
+        "HTTPS request via the egress gateway (allowlisted hosts only). Optional credential slot injects a Bearer token outside the workspace. Body and headers never include vault secrets.",
+      execute: async (input) =>
+        run("http_fetch", policy, async () => {
+          if (!egress) return { ok: false, error: "Egress gateway is not configured." };
+          const url = stringInput(input, "url");
+          const method = optionalString(input, "method");
+          const credential = optionalString(input, "credential");
+          const body = optionalString(input, "body");
+          let headers: Record<string, string> | undefined;
+          if (input.headers && typeof input.headers === "object" && !Array.isArray(input.headers)) {
+            headers = {};
+            for (const [k, v] of Object.entries(input.headers as Record<string, unknown>)) {
+              if (typeof v === "string") headers[k] = v;
+            }
+          }
+          const req: Parameters<EgressGateway["fetch"]>[0] = { url, method: method ?? "GET" };
+          if (headers) req.headers = headers;
+          if (body !== undefined) req.body = body;
+          if (credential) req.credential = credential;
+          const result = await egress.fetch(req);
+          if (!result.ok && result.status === undefined) {
+            return { ok: false, error: result.error ?? "egress failed" };
+          }
+          const toolResult: ToolResult = {
+            ok: result.ok,
+            output: {
+              status: result.status,
+              host: result.host,
+              headers: result.headers,
+              body: result.body
+            }
+          };
+          if (!result.ok && result.error) toolResult.error = result.error;
+          return toolResult;
         })
     }
   ];
@@ -88,5 +128,12 @@ function stringInput(input: Record<string, unknown>, key: string, fallback?: str
   }
   if (typeof value !== "string") throw new Error(`Field ${key} must be a string`);
   if (!allowEmpty && value.length === 0) throw new Error(`Field ${key} must not be empty`);
+  return value;
+}
+
+function optionalString(input: Record<string, unknown>, key: string): string | undefined {
+  const value = input[key];
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== "string") throw new Error(`Field ${key} must be a string`);
   return value;
 }

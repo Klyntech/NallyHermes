@@ -8,7 +8,7 @@ export type SessionRecord = {
   events: number;
 };
 
-export type ToolName = "list_files" | "read_file" | "write_file" | "run_command";
+export type ToolName = "list_files" | "read_file" | "write_file" | "run_command" | "http_fetch";
 
 export type ToolCall = {
   name: ToolName;

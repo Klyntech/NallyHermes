@@ -1,0 +1,109 @@
+
+# Phase 2 example Deployment — gVisor RuntimeClass + restricted Pod Security.
+# Replace secrets via your secret manager; do not commit real tokens.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: nallputer
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: nallputer-secrets
+  namespace: nallputer
+type: Opaque
+stringData:
+  NALLPUTER_TOKEN: "replace-me"
+  NALLPUTER_IDENTITY_SECRET: "replace-me-identity"
+  # NALLPUTER_VAULT_GITHUB: "ghp_..."
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nallputer
+  namespace: nallputer
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: nallputer
+  template:
+    metadata:
+      labels:
+        app: nallputer
+    spec:
+      runtimeClassName: gvisor
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: nallputer
+          image: nallputer:phase2
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 10000
+          envFrom:
+            - secretRef:
+                name: nallputer-secrets
+          env:
+            - name: PORT
+              value: "10000"
+            - name: NALLPUTER_WORKSPACE
+              value: /data
+            - name: NALLPUTER_ALLOW_COMMANDS
+              value: "false"
+            - name: NALLPUTER_EGRESS_ENABLED
+              value: "true"
+            - name: NALLPUTER_EGRESS_ALLOWLIST
+              value: "api.github.com,*.googleapis.com"
+            - name: NALLPUTER_ALLOW_HTTP_FETCH
+              value: "true"
+          volumeMounts:
+            - name: data
+              mountPath: /data
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "1"
+              memory: "512Mi"
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 10000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 10000
+            initialDelaySeconds: 15
+            periodSeconds: 20
+      volumes:
+        - name: data
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: nallputer
+  namespace: nallputer
+spec:
+  selector:
+    app: nallputer
+  ports:
+    - port: 10000
+      targetPort: 10000
