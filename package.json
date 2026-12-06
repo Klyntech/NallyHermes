@@ -1,6 +1,6 @@
 {
   "name": "nallputer",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "description": "Nally Virtual Computer: a secure runtime for AI agents, tools, sessions, and isolated workspaces.",
   "type": "module",

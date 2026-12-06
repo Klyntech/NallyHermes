@@ -44,8 +44,11 @@ function optionalString(value: unknown): string | undefined {
 
 /** The server's absolute workspace path is an implementation detail; do not send it to clients. */
 function publicResponse(response: ComputerResponse): unknown {
-  const { id, createdAt, updatedAt, events } = response.session;
-  return { session: { id, createdAt, updatedAt, events }, message: response.message, toolResults: response.toolResults };
+  const { id, createdAt, updatedAt, events, state, snapshotId } = response.session;
+  const session: Record<string, unknown> = { id, createdAt, updatedAt, events };
+  if (state) session.state = state;
+  if (snapshotId) session.snapshotId = snapshotId;
+  return { session, message: response.message, toolResults: response.toolResults };
 }
 
 function readJsonBody(req: IncomingMessage): Promise<Record<string, unknown>> {
@@ -97,7 +100,14 @@ function errorResponse(error: unknown): { status: number; body: unknown } {
   if (error instanceof HttpError) return { status: error.status, body: { error: error.message, code: error.code } };
   if (error instanceof InvalidSessionIdError) return { status: 400, body: { error: error.message, code: "bad_session_id" } };
   if (error instanceof SessionNotFoundError) return { status: 404, body: { error: error.message, code: "session_not_found" } };
-  // Details stay in the server log; clients get a stable message.
+  if (error instanceof Error) {
+    if (/is suspended/i.test(error.message)) {
+      return { status: 409, body: { error: error.message, code: "session_suspended" } };
+    }
+    if (/is destroyed/i.test(error.message)) {
+      return { status: 410, body: { error: error.message, code: "session_destroyed" } };
+    }
+  }
   console.error("NallPuter internal error:", error);
   return { status: 500, body: { error: "Internal error.", code: "internal" } };
 }

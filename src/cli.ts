@@ -27,7 +27,7 @@ if (httpMode) {
   server.listen(port, "0.0.0.0", () => {
     console.error(`NallPuter HTTP listening on 0.0.0.0:${port}`);
     console.error(`Data root: ${dataRoot}`);
-    console.error("GET /health  GET /v1/tools  POST /v1/handle  POST /v1/tool");
+    console.error("GET /health  GET /v1/tools  POST /v1/handle  POST /v1/tool  POST /v1/identity  POST /v1/snapshot|/suspend|/resume");
     if (!token && !allowNoAuth) {
       console.error(
         "WARNING: NALLPUTER_TOKEN is not set. /v1 routes will answer 503 until it is. " +

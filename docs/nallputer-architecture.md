@@ -46,4 +46,4 @@ Isolation remains **container-level**. MicroVM (Firecracker / Cloud Hypervisor) 
 - **IdentityIssuer** mints short-lived HMAC session tokens (`POST /v1/identity`) for workload identity — not user OAuth.
 - **Kubernetes**: `deploy/k8s-nallputer.yaml` uses `runtimeClassName: gvisor` when runsc is available on the node pool.
 
-Still out of scope here: Firecracker microVMs, vsock networking, and live snapshot/resume (Phase 3).
+Workspace snapshot/suspend/resume and the Firecracker runtime *interface* are implemented. Live multi-guest vsock networking remains host integration.

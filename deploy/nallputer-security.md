@@ -41,10 +41,9 @@ Assume the agent (and any code it runs) is **untrusted**. A compromise of the gu
 
 | Control | Target phase |
 |---------|--------------|
-| Firecracker / Kata microVM per session | Phase 3 |
-| Snapshot / suspend / resume | Phase 3 |
-| SPIFFE / short-lived session identity | Phase 2–3 |
-| Human approval channel for irreversible actions | Phase 2 |
+| Live Firecracker guest pool + vsock mesh | Future host integration |
+| Human approval channel for irreversible actions | Future |
+| SPIFFE federation | Future |
 
 ## Operator checklist
 
