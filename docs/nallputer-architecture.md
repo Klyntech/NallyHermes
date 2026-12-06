@@ -25,3 +25,15 @@ The local CLI starts a kernel in a host directory. This is a development mode, n
 6. Human approval channel for external side effects.
 
 NallPuter must never treat model output, files, web pages, or tool results as trusted instructions. Host safety, user approval, privacy, and resource limits remain authoritative.
+
+
+## Phase 1 production upgrades
+
+Implemented on the application kernel without changing the agent-facing tool ABI:
+
+- Append-only audit journal under `{dataRoot}/audit/events.jsonl`
+- Expanded policy knobs (`maxToolCallsPerTurn`, workspace byte budget, command deny patterns)
+- Hardened container image (non-root, tini, healthcheck)
+- `deploy/docker-compose.prod.yml` with read-only root, dropped capabilities, and resource limits
+
+Isolation remains **container-level**. MicroVM (Firecracker / Cloud Hypervisor) and egress credential injection remain later milestones.

@@ -1,8 +1,8 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import type { ToolContext, ToolDefinition, ToolResult } from "./types.js";
+import type { ToolContext, ToolDefinition, ToolResult, ToolName } from "./types.js";
 import { Workspace } from "./workspace.js";
-import { assertToolAllowed, type ToolPolicy } from "./policy.js";
+import { assertToolAllowed, denyCommandReason, type ToolPolicy } from "./policy.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -23,59 +23,70 @@ export function createTools(workspace: Workspace, policy: ToolPolicy): ToolDefin
     {
       name: "write_file",
       description: "Write a bounded UTF-8 text file within the current session workspace. Empty content is allowed.",
-      execute: async (input) => run("write_file", policy, async () => {
-        await workspace.write(stringInput(input, "path"), stringInput(input, "content", undefined, true));
-        return { ok: true, output: { written: true } };
-      })
+      execute: async (input) =>
+        run("write_file", policy, async () => {
+          await workspace.write(stringInput(input, "path"), stringInput(input, "content", undefined, true));
+          return { ok: true, output: { written: true } };
+        })
     },
     {
       name: "run_command",
-      description: "Run one bounded command in the session workspace. Disabled unless NALLPUTER_ALLOW_COMMANDS=true (or NALLPUTER_ENABLE_SHELL=true).",
-      execute: async (input, context) => run("run_command", policy, async () => {
-        const command = stringInput(input, "command");
-        try {
-          const result = await execFileAsync("/bin/bash", ["-lc", command], {
-            cwd: context.workspace,
-            timeout: policy.shellTimeoutMs,
-            killSignal: "SIGKILL",
-            maxBuffer: policy.maxCommandOutputBytes,
-            windowsHide: true,
-            // Do not hand the service's own environment (tokens, keys) to commands the model writes.
-            env: { PATH: process.env.PATH ?? "/usr/local/bin:/usr/bin:/bin", HOME: context.workspace, LANG: "C.UTF-8" }
-          });
-          return { ok: true, output: { stdout: result.stdout, stderr: result.stderr, exitCode: 0 } };
-        } catch (error) {
-          // A non-zero exit or a timeout still produced output the caller needs to see.
-          const failure = error as ExecFailure;
-          const detail = [failure.stderr, failure.stdout]
-            .map((part) => (part ?? "").trim())
-            .filter(Boolean)
-            .join("\n")
-            .slice(0, 2000);
-          const head = failure.killed
-            ? `Command timed out after ${policy.shellTimeoutMs} ms.`
-            : `Command failed (exit ${failure.code ?? "unknown"}).`;
-          return { ok: false, error: detail ? `${head}\n${detail}` : head };
-        }
-      })
+      description:
+        "Run one bounded command in the session workspace. Disabled unless NALLPUTER_ALLOW_COMMANDS=true (or NALLPUTER_ENABLE_SHELL=true).",
+      execute: async (input, context) =>
+        run("run_command", policy, async () => {
+          const command = stringInput(input, "command");
+          const denied = denyCommandReason(policy, command);
+          if (denied) return { ok: false, error: denied };
+          try {
+            const result = await execFileAsync("/bin/bash", ["-lc", command], {
+              cwd: context.workspace,
+              timeout: policy.shellTimeoutMs,
+              killSignal: "SIGKILL",
+              maxBuffer: policy.maxCommandOutputBytes,
+              windowsHide: true,
+              // Do not hand the service's own environment (tokens, keys) to commands the model writes.
+              env: { PATH: process.env.PATH ?? "/usr/local/bin:/usr/bin:/bin", HOME: context.workspace, LANG: "C.UTF-8" }
+            });
+            return { ok: true, output: { stdout: result.stdout, stderr: result.stderr, exitCode: 0 } };
+          } catch (error) {
+            const failure = error as ExecFailure;
+            if (failure.killed) {
+              return { ok: false, error: `Command timed out after ${policy.shellTimeoutMs}ms` };
+            }
+            return {
+              ok: false,
+              error: failure.message,
+              output: {
+                stdout: failure.stdout ?? "",
+                stderr: failure.stderr ?? "",
+                exitCode: typeof failure.code === "number" ? failure.code : 1
+              }
+            };
+          }
+        })
     }
   ];
   return definitions;
 }
 
-async function run(name: ToolDefinition["name"], policy: ToolPolicy, operation: () => Promise<ToolResult>): Promise<ToolResult> {
+async function run(name: ToolName, policy: ToolPolicy, body: () => Promise<ToolResult>): Promise<ToolResult> {
   try {
     assertToolAllowed(policy, name);
-    return await operation();
+    return await body();
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : String(error) };
   }
 }
 
 function stringInput(input: Record<string, unknown>, key: string, fallback?: string, allowEmpty = false): string {
-  const value = input[key] ?? fallback;
-  if (typeof value !== "string" || (!allowEmpty && !value.trim())) {
-    throw new Error(`Tool input '${key}' must be ${allowEmpty ? "a string" : "a non-empty string"}.`);
+  const value = input[key];
+  if (value === undefined || value === null) {
+    if (fallback !== undefined) return fallback;
+    if (allowEmpty) return "";
+    throw new Error(`Missing required string field: ${key}`);
   }
+  if (typeof value !== "string") throw new Error(`Field ${key} must be a string`);
+  if (!allowEmpty && value.length === 0) throw new Error(`Field ${key} must not be empty`);
   return value;
 }

@@ -139,7 +139,8 @@ export function createNallPuterServer(computer: NallPuter, options: HttpOptions 
           service: "nallputer",
           version: options.version ?? "0.1.0",
           auth: Boolean(options.token),
-          uptimeSec: Math.round((Date.now() - startedAt) / 1000)
+          uptimeSec: Math.round((Date.now() - startedAt) / 1000),
+          policy: computer.policyInfo()
         }
       };
     }

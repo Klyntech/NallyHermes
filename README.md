@@ -32,3 +32,14 @@ Only enable shell execution inside a disposable, trusted development workspace. 
 npm run build
 npm test
 ```
+
+
+## Production (Phase 1)
+
+```bash
+export NALLPUTER_TOKEN="$(openssl rand -hex 32)"
+docker compose -f deploy/docker-compose.prod.yml up -d --build
+curl -s http://127.0.0.1:10000/health
+```
+
+See [deploy/nallputer-security.md](deploy/nallputer-security.md) for the security checklist and roadmap toward microVM isolation.
